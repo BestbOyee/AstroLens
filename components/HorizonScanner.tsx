@@ -24,6 +24,7 @@ import {
 import {
   getSegmentationModelServerStatus,
   getSegmentationModelStatus,
+  preloadSegmentationModel,
   segmentSky,
   subscribeToSegmentationModelStatus,
   type SegmentationModelStatus,
@@ -506,7 +507,12 @@ async function segmentationSkylineCandidate(
   }
 }
 
-async function analyzeFrameHybrid(
+/**
+ * The shipped detection pipeline for one captured frame: SegFormer and the
+ * colour heuristic in parallel, fused into a single candidate. Exported so the
+ * accuracy benchmark scores exactly what the scanner uses.
+ */
+export async function analyzeFrameHybrid(
   imageDataUrl: string,
 ): Promise<SkylineCandidate> {
   const [segmentation, heuristicResult] = await Promise.all([
@@ -573,9 +579,9 @@ function segmentationModelLabel(status: SegmentationModelStatus): string {
     case "ready":
       return "Detection model ready — analyses run in the background.";
     case "error":
-      return "Detection model unavailable. Captures fall back to on-device analysis and the download retries on the next capture.";
+      return "Detection model unavailable. Captures fall back to on-device analysis, or retry the download.";
     default:
-      return "The detection model downloads once, on your first capture.";
+      return "Detection model not loaded yet.";
   }
 }
 
@@ -649,9 +655,18 @@ function SegmentationModelIndicator({
       )}
 
       {status.state === "error" && (
-        <p className="mt-1 break-words text-[11px] opacity-80 sm:text-xs">
-          {status.message}
-        </p>
+        <>
+          <p className="mt-1 break-words text-[11px] opacity-80 sm:text-xs">
+            {status.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => void preloadSegmentationModel()}
+            className="mt-2 min-h-9 rounded-lg border border-amber-400 bg-white/60 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900"
+          >
+            Retry download
+          </button>
+        </>
       )}
     </div>
   );
@@ -707,6 +722,12 @@ export default function HorizonScanner({
   useEffect(() => {
     onScanCompleteRef.current = onScanComplete;
   }, [onScanComplete]);
+
+  // Pay for the model download while the observer is still reading the
+  // instructions, not during the first capture.
+  useEffect(() => {
+    void preloadSegmentationModel();
+  }, []);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());

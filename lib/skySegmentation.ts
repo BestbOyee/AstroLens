@@ -151,6 +151,31 @@ async function getSegmenter(): Promise<Segmenter> {
 }
 
 /**
+ * Start downloading and initializing the model before the first capture, so a
+ * sweep does not spend its opening seconds on the download. Safe to call more
+ * than once: the pipeline promise is shared. Failures are reported through
+ * `getSegmentationModelStatus` and retried by the next capture.
+ */
+export async function preloadSegmentationModel(): Promise<void> {
+  configureRuntime();
+
+  // A failed load disables the proxy worker. An explicit retry should attempt
+  // the off-main-thread path again instead of silently sticking with the
+  // slower main-thread fallback for the rest of the session.
+  const wasm = env.backends.onnx?.wasm;
+  if (wasm && typeof Worker !== "undefined" && !wasm.proxy) {
+    wasm.proxy = true;
+  }
+
+  try {
+    await getSegmenter();
+  } catch {
+    // The status store already carries the failure. Captures fall back to the
+    // heuristic detector and the next one retries the download.
+  }
+}
+
+/**
  * Resize the original photograph before model inference.
  * This limits memory consumption and the size of the returned masks.
  */
