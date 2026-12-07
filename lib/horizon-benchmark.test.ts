@@ -120,10 +120,7 @@ describe("AstroLens skyline benchmark", () => {
       expect(Number.isFinite(result.obstructionPercent)).toBe(true);
       expect(Number.isFinite(result.skylineYPercent)).toBe(true);
 
-      if (
-        result.status === "estimated" &&
-        result.estimatedSkylineAngleDegrees !== null
-      ) {
+      if (result.outcome === "detected") {
         successfulDetections += 1;
 
         const estimatedBoundary =
@@ -182,7 +179,7 @@ describe("AstroLens skyline benchmark", () => {
       // A false positive means the detector reports a usable
       // obstruction estimate when the image contains only sky.
       if (
-        result.status === "estimated" &&
+        result.outcome === "detected" &&
         result.detectedColumnsPercent > 0
       ) {
         falsePositives += 1;
@@ -264,10 +261,7 @@ describe("AstroLens skyline benchmark", () => {
 
           const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
 
-          if (
-            result.status === "estimated" &&
-            result.estimatedSkylineAngleDegrees !== null
-          ) {
+          if (result.outcome === "detected") {
             detected += 1;
 
             const estimatedBoundary =

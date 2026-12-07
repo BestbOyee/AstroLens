@@ -8,11 +8,11 @@ export function generateStaticParams() {
 }
 
 type ObjectPageProps = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 export default async function ObjectPage({ params }: ObjectPageProps) {
-  const { id } = params;
+  const { id } = await params;
   const object = astronomicalObjects.find((entry) => entry.id === id);
 
   if (!object) {

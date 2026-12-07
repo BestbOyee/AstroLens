@@ -1,7 +1,6 @@
 
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 import LocationSelector from "@/components/LocationSelector";
 import HorizonEditor from "@/components/HorizonEditor";
@@ -12,6 +11,8 @@ import WeatherPanel from "@/components/WeatherPanel";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
 import { useObservatory } from "@/context/ObservatoryContext";
 import HorizonScanReview from "@/components/HorizonScanReview";
+import CameraCalibrationPanel from "@/components/CameraCalibrationPanel";
+import { useCameraCalibration } from "@/hooks/useCameraCalibration";
 import { mergeReviewedHorizonMeasurements } from "@/lib/horizonScanIntegration";
 export default function RecommendationsPage() {
   const {
@@ -24,18 +25,8 @@ export default function RecommendationsPage() {
   } = useObservatory(); 
 
   const [scanFrames, setScanFrames] = useState<HorizonScanFrame[]>([]);
-  {scanFrames.length > 0 && (
-    <HorizonScanReview
-      frames={scanFrames}
-      onSave={(measurements) => {
-        setHorizon(
-          mergeReviewedHorizonMeasurements(horizon, measurements)
-        );
-        setScanFrames([]);
-      }}
-      onDiscard={() => setScanFrames([])}
-    />
-  )}
+  const { calibration, setCalibration } = useCameraCalibration();
+
   const {
     weather,
     loading: weatherLoading,
@@ -140,7 +131,13 @@ export default function RecommendationsPage() {
           </p>
         </div>
 
+        <CameraCalibrationPanel
+          calibration={calibration}
+          onChange={setCalibration}
+        />
+
         <HorizonScanner
+          calibration={calibration}
           onScanComplete={(frames) => {
             setScanFrames(frames);
           }}
@@ -175,49 +172,31 @@ export default function RecommendationsPage() {
             </h2>
 
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-              {scanFrames.length} directional images captured.
-              Review the individual obstruction estimates in
-              the scanner above.
+              {scanFrames.length} directional images captured. Review them
+              below; flagged directions come first. Accept a calibrated
+              estimate, confirm open sky, or enter a verified altitude, then
+              save the measurements to your horizon profile.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {scanFrames.map((frame) => (
-              <article
-                key={`${frame.azimuth}-${frame.capturedAt}`}
-                className="overflow-hidden rounded-lg border"
-              >
-                <Image
-                  src={frame.imageDataUrl}
-                  alt={`Skyline at ${frame.azimuth.toFixed(0)} degrees`}
-                  className="aspect-video w-full object-cover"
-                  width={640}
-                  height={360}
-                  unoptimized
-                />
-
-                <div className="p-2">
-                  <p className="text-sm font-medium">
-                    {frame.azimuth.toFixed(0)}°
-                  </p>
-
-                  {frame.obstruction && (
-                    <p className="text-xs text-gray-500">
-                      {frame.obstruction.obstructionPercent}% image obstruction
-                    </p>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
+          <HorizonScanReview
+            frames={scanFrames}
+            onSave={(measurements) => {
+              setHorizon(
+                mergeReviewedHorizonMeasurements(horizon, measurements)
+              );
+              setScanFrames([]);
+            }}
+            onDiscard={() => setScanFrames([])}
+          />
         </section>
       )}
 
       <footer className="border-t pt-4 text-xs text-gray-500">
         Your horizon profile currently contains{" "}
-        {horizon.points.length} manually defined points.
-        Scanner estimates and manually entered values are
-        not yet automatically merged into the horizon profile.
+        {horizon.points.length} points. Saving reviewed scan
+        measurements replaces any existing point within
+        7.5° of a saved direction.
       </footer>
     </main>
   );

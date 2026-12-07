@@ -195,7 +195,17 @@ export default function TelescopesPage() {
 
                 <button
                   type="button"
-                  onClick={() => setSelectedId(telescope.id)}
+                  onClick={() => {
+                    setSelectedId(telescope.id);
+
+                    if (comparisonId === telescope.id) {
+                      const fallback = telescopes.find(
+                        (item) => item.id !== telescope.id
+                      );
+
+                      if (fallback) setComparisonId(fallback.id);
+                    }
+                  }}
                   className="mt-5 rounded-lg bg-sky-600 px-4 py-2 font-medium text-white transition hover:bg-sky-500"
                 >
                   {selectedId === telescope.id ? "Selected" : "View details"}

@@ -21,13 +21,6 @@ const clearHorizon: HorizonProfile = {
   })),
 };
 
-const blockedHorizon: HorizonProfile = {
-  points: Array.from({ length: 8 }, (_, index) => ({
-    azimuth: index * 45,
-    altitude: 30,
-  })),
-};
-
 describe("analyzeHorizonVisibility", () => {
   it("returns a zero score when the object is below the horizon", () => {
     // Use a fixed date so the test is repeatable.

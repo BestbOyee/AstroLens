@@ -1,5 +1,5 @@
 
-import { pipeline } from "@huggingface/transformers";
+import { env, pipeline } from "@huggingface/transformers";
 
 const MODEL_ID = "Xenova/segformer-b2-finetuned-ade-512-512";
 const MAX_IMAGE_DIMENSION = 512;
@@ -20,8 +20,25 @@ type Segmenter = (
 ) => Promise<SegmentationResult[]>;
 
 let segmenterPromise: Promise<Segmenter> | null = null;
+let runtimeConfigured = false;
+
+function configureRuntime(): void {
+  if (runtimeConfigured) return;
+  runtimeConfigured = true;
+
+  // The WASM backend loads the model and runs inference on the main thread
+  // by default, freezing the scanner for several seconds per frame. ORT's
+  // proxy worker moves that work off the UI thread so camera captures and
+  // compass events keep flowing while the model downloads and runs.
+  const wasm = env.backends.onnx?.wasm;
+  if (wasm && typeof Worker !== "undefined") {
+    wasm.proxy = true;
+  }
+}
 
 async function getSegmenter(): Promise<Segmenter> {
+  configureRuntime();
+
   if (!segmenterPromise) {
     segmenterPromise = pipeline(
       "image-segmentation",
@@ -33,6 +50,14 @@ async function getSegmenter(): Promise<Segmenter> {
     return await segmenterPromise;
   } catch (error) {
     segmenterPromise = null;
+
+    // If the proxy worker cannot start, retry on the main thread on the next
+    // frame so detection still works, even if the UI is less responsive.
+    const wasm = env.backends.onnx?.wasm;
+    if (wasm?.proxy) {
+      wasm.proxy = false;
+    }
+
     throw error;
   }
 }

@@ -83,21 +83,21 @@ describe("AstroLens synthetic skyline detector", () => {
   it("estimates a flat skyline near the top of the image", () => {
     const test = runSyntheticCase(() => 25);
 
-    expect(test.result.status).toBe("estimated");
+    expect(test.result.outcome).toBe("detected");
     expect(test.errorPixels).toBeLessThanOrEqual(1.5);
   });
 
   it("estimates a medium-height obstruction", () => {
     const test = runSyntheticCase(() => 68);
 
-    expect(test.result.status).toBe("estimated");
+    expect(test.result.outcome).toBe("detected");
     expect(test.errorPixels).toBeLessThanOrEqual(1.5);
   });
 
   it("estimates a tall obstruction", () => {
     const test = runSyntheticCase(() => 110);
 
-    expect(test.result.status).toBe("estimated");
+    expect(test.result.outcome).toBe("detected");
     expect(test.errorPixels).toBeLessThanOrEqual(1.5);
   });
 
@@ -109,11 +109,11 @@ describe("AstroLens synthetic skyline detector", () => {
         6 * Math.sin(x / 4.5),
     );
 
-    expect(test.result.status).toBe("estimated");
+    expect(test.result.outcome).toBe("detected");
     expect(test.errorPixels).toBeLessThanOrEqual(1.5);
   });
 
-  it("reports low confidence when the entire image is open sky", () => {
+  it("classifies an entirely open sky as open sky", () => {
     const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
 
     for (let i = 0; i < pixels.length; i += 4) {
@@ -125,9 +125,71 @@ describe("AstroLens synthetic skyline detector", () => {
 
     const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
     console.log("All-sky test result:", result);
-    expect(result.status).toBe("low-confidence");
+    expect(result.outcome).toBe("open-sky");
+    expect(result.obstructionPercent).toBe(0);
     expect(result.detectedColumnsPercent).toBe(0);
-    expect(result.estimatedSkylineAngleDegrees).toBeNull();
+  });
+
+  it("does not invent an obstruction when no sky pixels are found", () => {
+    const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = 45;
+      pixels[i + 1] = 45;
+      pixels[i + 2] = 45;
+      pixels[i + 3] = 255;
+    }
+
+    const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
+
+    expect(result.outcome).toBe("uncertain");
+    expect(result.obstructionPercent).toBe(0);
+  });
+
+  it("reports uncertain rather than a confident skyline for a dark frame", () => {
+    const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = 4;
+      pixels[i + 1] = 6;
+      pixels[i + 2] = 12;
+      pixels[i + 3] = 255;
+    }
+
+    const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
+
+    expect(result.outcome).toBe("uncertain");
+    expect(result.confidencePercent).toBeLessThanOrEqual(30);
+  });
+
+  it("treats clouds in an otherwise open sky as sky", () => {
+    const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+
+    for (let y = 0; y < HEIGHT; y += 1) {
+      for (let x = 0; x < WIDTH; x += 1) {
+        const index = (y * WIDTH + x) * 4;
+        const inCloud =
+          ((x - 60) ** 2) / 1_600 + ((y - 40) ** 2) / 500 < 1 ||
+          ((x - 170) ** 2) / 2_200 + ((y - 75) ** 2) / 700 < 1;
+
+        if (inCloud) {
+          pixels[index] = 232;
+          pixels[index + 1] = 232;
+          pixels[index + 2] = 232;
+        } else {
+          pixels[index] = 80;
+          pixels[index + 1] = 150;
+          pixels[index + 2] = 220;
+        }
+
+        pixels[index + 3] = 255;
+      }
+    }
+
+    const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
+
+    expect(result.outcome).toBe("open-sky");
+    expect(result.obstructionPercent).toBe(0);
   });
 
   it("passes a batch of 500 randomized flat-skyline cases", () => {
@@ -155,7 +217,7 @@ describe("AstroLens synthetic skyline detector", () => {
         `Case ${i + 1}: true boundary ${boundary}px`,
       ).toBeLessThanOrEqual(1.5);
 
-      expect(test.result.status).toBe("estimated");
+      expect(test.result.outcome).toBe("detected");
     }
 
     console.info(
@@ -196,7 +258,7 @@ describe("AstroLens synthetic skyline detector", () => {
 
     expect(result.detectedColumnsPercent).toBeGreaterThanOrEqual(45);
     expect(result.detectedColumnsPercent).toBeLessThanOrEqual(55);
-    expect(result.estimatedSkylineAngleDegrees).not.toBeNull();
+    expect(result.outcome).not.toBe("failed");
     expect(Math.abs(estimatedBoundary - boundary)).toBeLessThanOrEqual(2);
   });
 
@@ -229,7 +291,7 @@ describe("AstroLens synthetic skyline detector", () => {
     const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
     const estimatedBoundary = (result.skylineYPercent / 100) * HEIGHT;
 
-    expect(result.status).toBe("estimated");
+    expect(result.outcome).toBe("detected");
     expect(result.detectedColumnsPercent).toBe(100);
     expect(Math.abs(estimatedBoundary - boundary)).toBeLessThanOrEqual(2);
   });
@@ -263,7 +325,7 @@ describe("AstroLens synthetic skyline detector", () => {
     const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
     const estimatedBoundary = (result.skylineYPercent / 100) * HEIGHT;
 
-    expect(result.status).toBe("estimated");
+    expect(result.outcome).toBe("detected");
     expect(result.detectedColumnsPercent).toBeGreaterThan(90);
     expect(estimatedBoundary).toBeGreaterThanOrEqual(55);
     expect(estimatedBoundary).toBeLessThanOrEqual(70);
@@ -308,7 +370,7 @@ describe("AstroLens synthetic skyline detector", () => {
     const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
     const estimatedBoundary = (result.skylineYPercent / 100) * HEIGHT;
 
-    expect(result.status).toBe("estimated");
+    expect(result.outcome).toBe("detected");
     expect(result.detectedColumnsPercent).toBe(100);
     expect(Math.abs(estimatedBoundary - boundary)).toBeLessThanOrEqual(2);
   });
@@ -345,7 +407,7 @@ describe("AstroLens synthetic skyline detector", () => {
     const result = analyzeImagePixels(pixels, WIDTH, HEIGHT);
     const estimatedBoundary = (result.skylineYPercent / 100) * HEIGHT;
 
-    expect(result.status).toBe("estimated");
+    expect(result.outcome).toBe("detected");
     expect(result.detectedColumnsPercent).toBe(100);
     expect(estimatedBoundary).toBeGreaterThanOrEqual(52);
     expect(estimatedBoundary).toBeLessThanOrEqual(64);

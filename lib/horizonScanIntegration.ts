@@ -26,9 +26,9 @@ export interface HorizonPoint {
    * Existing points are retained except where a new measurement is within
    * half of a 15-degree scan sector (7.5 degrees) of that point.
    *
-   * Important: pass only verified altitude values. Do not pass
-   * ObstructionAnalysis.estimatedSkylineAngleDegrees; that value is relative
-   * to the image and is not a calibrated altitude above the horizon.
+   * Important: pass only values the observer accepted. A calibrated altitude
+   * comes from CalibratedSkylineAltitude.obstructionAltitudeDegrees; an
+   * uncalibrated detection has no physical altitude to pass.
    */
   export function mergeReviewedHorizonMeasurements<T extends HorizonProfileLike>(
     current: T,
@@ -38,7 +38,7 @@ export interface HorizonPoint {
       (measurement) =>
         Number.isFinite(measurement.azimuth) &&
         Number.isFinite(measurement.altitude) &&
-        measurement.altitude >= -10 &&
+        measurement.altitude >= 0 &&
         measurement.altitude <= 90,
     );
   

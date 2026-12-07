@@ -1,38 +1,67 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  analyzeMotion,
+  EMPTY_IMAGE_QUALITY,
+  evaluateCaptureQuality,
+  measureImageQuality,
+  type CaptureConditions,
+  type CaptureQuality,
+  type ImageQualityMetrics,
+  type MotionSample,
+} from "@/lib/captureQuality";
+import {
+  combineSkylineCandidates,
+  type SkylineCandidate,
+} from "@/lib/skylineDetection";
 import { segmentSky } from "@/lib/skySegmentation";
+import {
+  calibratedSkylineAltitude,
+  cameraPitchFromDeviceOrientation,
+  type CalibratedSkylineAltitude,
+  type CameraCalibration,
+} from "@/lib/cameraCalibration";
+import {
+  assessScanSectors,
+  clockwiseDistanceDegrees,
+  sectorIssue,
+  selectGuidedSector,
+  type ScanSectorAssessment,
+  type ScanSectorIssue,
+} from "@/lib/scanGuidance";
 
-export interface ObstructionAnalysis {
-  obstructionPercent: number;
-  skylineYPercent: number;
-  estimatedSkylineAngleDegrees: number | null;
-  confidencePercent: number;
-  detectedColumnsPercent: number;
-  status: "estimated" | "low-confidence";
-  method: "on-device-heuristic" | "segformer";
-  boundaryProfile?: Array<{ xPercent: number; yPercent: number }>;
-}
+export type ObstructionAnalysis = SkylineCandidate;
 
 export interface HorizonScanFrame {
   azimuth: number;
+  /** Raw device orientation beta, recorded as a sensor reading. */
   pitch: number | null;
+  /** Raw device orientation gamma, recorded as a sensor reading. */
   roll: number | null;
+  /** Elevation of the camera's optical axis from beta/gamma, degrees. */
+  cameraPitchDegrees: number | null;
   imageDataUrl: string;
   capturedAt: string;
   headingSource: "compass" | "estimated";
   obstruction?: ObstructionAnalysis;
+  /** Physical skyline altitude, present only when the camera is calibrated. */
+  calibratedAltitude?: CalibratedSkylineAltitude | null;
+  quality?: CaptureQuality;
 }
 
 interface HorizonScannerProps {
   onScanComplete: (frames: HorizonScanFrame[]) => void;
   onCancel?: () => void;
+  calibration?: CameraCalibration | null;
 }
 
 interface AnalysisTask {
   sector: number;
   frame: HorizonScanFrame;
   generation: number;
+  conditions: CaptureConditions;
+  calibration: CameraCalibration | null;
 }
 
 const SECTOR_COUNT = 24;
@@ -44,8 +73,6 @@ const ANALYSIS_HEIGHT = 135;
 const STABLE_HEADING_MS = 700;
 const HEADING_TOLERANCE_DEGREES = 4;
 
-// This is an uncalibrated image-relative estimate, not a true horizon altitude.
-const ASSUMED_VERTICAL_FOV_DEGREES = 60;
 
 function normalizeAzimuth(value: number): number {
   return ((value % 360) + 360) % 360;
@@ -146,10 +173,13 @@ export function analyzeImagePixels(
   const boundaries: number[] = [];
   const boundaryProfile: Array<{ xPercent: number; yPercent: number }> = [];
   const totalSampledColumns = Math.floor(width / 2);
+  let totalSkyPixels = 0;
+  let allSkyColumns = 0;
 
   for (let x = 1; x < width; x += 2) {
     let consecutiveNonSky = 0;
     let detectedBoundary = -1;
+    let skyPixelsInColumn = 0;
 
     for (let y = 0; y < height; y += 1) {
       const index = (y * width + x) * 4;
@@ -159,6 +189,7 @@ export function analyzeImagePixels(
 
       if (isLikelySkyPixel(r, g, b)) {
         consecutiveNonSky = 0;
+        skyPixelsInColumn += 1;
       } else {
         consecutiveNonSky += 1;
         if (consecutiveNonSky >= 3) {
@@ -168,6 +199,8 @@ export function analyzeImagePixels(
       }
     }
 
+    totalSkyPixels += skyPixelsInColumn;
+
     if (detectedBoundary >= 0) {
       const clampedBoundary = Math.max(0, Math.min(height, detectedBoundary));
       boundaries.push(clampedBoundary);
@@ -175,6 +208,8 @@ export function analyzeImagePixels(
         xPercent: (x / (width - 1)) * 100,
         yPercent: (clampedBoundary / height) * 100,
       });
+    } else {
+      allSkyColumns += 1;
     }
   }
 
@@ -182,15 +217,55 @@ export function analyzeImagePixels(
     totalSampledColumns > 0
       ? (boundaries.length / totalSampledColumns) * 100
       : 0;
+  const allSkyColumnsPercent =
+    totalSampledColumns > 0
+      ? (allSkyColumns / totalSampledColumns) * 100
+      : 0;
+  const skyCoveragePercent =
+    totalSampledColumns > 0 && height > 0
+      ? (totalSkyPixels / (totalSampledColumns * height)) * 100
+      : 0;
+
+  // A frame with essentially no sky signal cannot distinguish an obstructed
+  // view from a misclassified night sky, so it is never reported as open sky.
+  if (skyCoveragePercent < 1) {
+    return {
+      outcome: "uncertain",
+      obstructionPercent: 0,
+      skylineYPercent: 100,
+      confidencePercent: 10,
+      detectedColumnsPercent: Math.round(detectedColumnsPercent),
+      method: "on-device-heuristic",
+      boundaryProfile,
+    };
+  }
+
+  if (allSkyColumnsPercent >= 85 || skyCoveragePercent >= 97) {
+    return {
+      outcome: "open-sky",
+      obstructionPercent: 0,
+      skylineYPercent: 100,
+      confidencePercent: Math.round(
+        Math.min(
+          100,
+          Math.max(allSkyColumnsPercent, skyCoveragePercent),
+        ),
+      ),
+      detectedColumnsPercent: Math.round(detectedColumnsPercent),
+      method: "on-device-heuristic",
+      boundaryProfile,
+    };
+  }
 
   if (boundaries.length < totalSampledColumns * 0.15) {
     return {
+      outcome: "uncertain",
       obstructionPercent: 0,
       skylineYPercent: 100,
-      estimatedSkylineAngleDegrees: null,
-      confidencePercent: Math.round(Math.min(30, detectedColumnsPercent * 0.3)),
+      confidencePercent: Math.round(
+        Math.min(30, detectedColumnsPercent * 0.3),
+      ),
       detectedColumnsPercent: Math.round(detectedColumnsPercent),
-      status: "low-confidence",
       method: "on-device-heuristic",
       boundaryProfile,
     };
@@ -209,8 +284,6 @@ export function analyzeImagePixels(
 
   const skylineYPercent = (meanBoundary / height) * 100;
   const obstructionPercent = 100 - skylineYPercent;
-  const estimatedSkylineAngleDegrees =
-    (0.5 - meanBoundary / height) * ASSUMED_VERTICAL_FOV_DEGREES;
 
   const coverageConfidence = Math.min(100, detectedColumnsPercent);
   const skyFraction = skylineYPercent / 100;
@@ -220,28 +293,37 @@ export function analyzeImagePixels(
     Math.max(0, Math.min(100, coverageConfidence * plausibleSceneFactor)),
   );
 
+  if (obstructionPercent <= 2 && confidencePercent >= 60) {
+    return {
+      outcome: "open-sky",
+      obstructionPercent: 0,
+      skylineYPercent: 100,
+      confidencePercent,
+      detectedColumnsPercent: Math.round(detectedColumnsPercent),
+      method: "on-device-heuristic",
+      boundaryProfile,
+    };
+  }
+
   return {
+    outcome: confidencePercent >= 60 ? "detected" : "uncertain",
     obstructionPercent: Math.round(obstructionPercent),
     skylineYPercent: Math.round(skylineYPercent),
-    estimatedSkylineAngleDegrees:
-      Math.round(estimatedSkylineAngleDegrees * 10) / 10,
     confidencePercent,
     detectedColumnsPercent: Math.round(detectedColumnsPercent),
-    status: confidencePercent >= 60 ? "estimated" : "low-confidence",
     method: "on-device-heuristic",
     boundaryProfile,
   };
 }
 
-function lowConfidenceAnalysis(): ObstructionAnalysis {
+function failedAnalysis(): ObstructionAnalysis {
   return {
+    outcome: "failed",
     obstructionPercent: 0,
     skylineYPercent: 100,
-    estimatedSkylineAngleDegrees: null,
     confidencePercent: 0,
     detectedColumnsPercent: 0,
-    status: "low-confidence",
-    method: "on-device-heuristic",
+    method: "hybrid",
   };
 }
 
@@ -254,7 +336,7 @@ function analyzeCanvas(sourceCanvas: HTMLCanvasElement): ObstructionAnalysis {
     willReadFrequently: true,
   });
 
-  if (!context) return lowConfidenceAnalysis();
+  if (!context) return failedAnalysis();
 
   context.drawImage(sourceCanvas, 0, 0, ANALYSIS_WIDTH, ANALYSIS_HEIGHT);
 
@@ -271,13 +353,46 @@ function analyzeCanvas(sourceCanvas: HTMLCanvasElement): ObstructionAnalysis {
       ANALYSIS_HEIGHT,
     );
   } catch {
-    return lowConfidenceAnalysis();
+    return failedAnalysis();
   }
 }
 
-async function analyzeImageDataUrlHeuristic(
+function measureCapturedImage(
+  sourceCanvas: HTMLCanvasElement,
+): ImageQualityMetrics {
+  const canvas = document.createElement("canvas");
+  canvas.width = ANALYSIS_WIDTH;
+  canvas.height = ANALYSIS_HEIGHT;
+
+  const context = canvas.getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  if (!context) return { ...EMPTY_IMAGE_QUALITY };
+
+  context.drawImage(sourceCanvas, 0, 0, ANALYSIS_WIDTH, ANALYSIS_HEIGHT);
+
+  try {
+    const imageData = context.getImageData(
+      0,
+      0,
+      ANALYSIS_WIDTH,
+      ANALYSIS_HEIGHT,
+    );
+
+    return measureImageQuality(
+      imageData.data,
+      ANALYSIS_WIDTH,
+      ANALYSIS_HEIGHT,
+    );
+  } catch {
+    return { ...EMPTY_IMAGE_QUALITY };
+  }
+}
+
+async function heuristicSkylineCandidate(
   imageDataUrl: string,
-): Promise<ObstructionAnalysis> {
+): Promise<SkylineCandidate> {
   try {
     const image = new Image();
     image.src = imageDataUrl;
@@ -290,70 +405,157 @@ async function analyzeImageDataUrlHeuristic(
     canvas.width = IMAGE_WIDTH;
     canvas.height = IMAGE_HEIGHT;
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) return lowConfidenceAnalysis();
+    if (!context) return failedAnalysis();
 
     context.drawImage(image, 0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
     return analyzeCanvas(canvas);
   } catch {
-    return lowConfidenceAnalysis();
+    return failedAnalysis();
   }
 }
 
-async function analyzeWithSegmentation(
+async function segmentationSkylineCandidate(
   imageDataUrl: string,
-): Promise<ObstructionAnalysis> {
+): Promise<SkylineCandidate | null> {
   try {
     const result = await segmentSky(imageDataUrl);
     const points = result.boundaryProfile;
-
-    if (points.length < 2) {
-      return analyzeImageDataUrlHeuristic(imageDataUrl);
-    }
-
-    const meanBoundary =
-      points.reduce((sum, point) => sum + point.yPercent, 0) / points.length;
-    const obstructionPercent = 100 - meanBoundary;
     const detectedColumnsPercent = Math.min(
       100,
-      (points.length / Math.ceil(result.width / 2)) * 100,
+      (points.length / Math.max(1, Math.ceil(result.width / 2))) * 100,
     );
 
+    if (points.length < 2) {
+      if (result.skyCoveragePercent >= 90) {
+        return {
+          outcome: "open-sky",
+          method: "segformer",
+          obstructionPercent: 0,
+          skylineYPercent: 100,
+              confidencePercent: Math.round(
+            Math.min(100, result.skyCoveragePercent),
+          ),
+          detectedColumnsPercent: Math.round(detectedColumnsPercent),
+          boundaryProfile: points,
+        };
+      }
+
+      return {
+        outcome: "uncertain",
+        method: "segformer",
+        obstructionPercent: 0,
+        skylineYPercent: 100,
+        confidencePercent: Math.round(
+          Math.min(30, detectedColumnsPercent * 0.3),
+        ),
+        detectedColumnsPercent: Math.round(detectedColumnsPercent),
+        boundaryProfile: points,
+      };
+    }
+
+    // The median boundary rejects branch, antenna, and stray-mask outliers.
+    const sortedBoundaries = [...points]
+      .map((point) => point.yPercent)
+      .sort((a, b) => a - b);
+    const medianBoundary =
+      sortedBoundaries[Math.floor(sortedBoundaries.length / 2)];
+    const obstructionPercent = 100 - medianBoundary;
+    const confidencePercent = Math.round(
+      Math.min(100, detectedColumnsPercent),
+    );
+
+    if (
+      obstructionPercent <= 2 &&
+      result.skyCoveragePercent >= 90
+    ) {
+      return {
+        outcome: "open-sky",
+        method: "segformer",
+        obstructionPercent: 0,
+        skylineYPercent: 100,
+        confidencePercent,
+        detectedColumnsPercent: Math.round(detectedColumnsPercent),
+        boundaryProfile: points,
+      };
+    }
+
     return {
-      obstructionPercent: Math.round(obstructionPercent),
-      skylineYPercent: Math.round(meanBoundary),
-      estimatedSkylineAngleDegrees:
-        Math.round(
-          ((50 - meanBoundary) / 100) *
-            ASSUMED_VERTICAL_FOV_DEGREES *
-            10,
-        ) / 10,
-      confidencePercent: Math.round(detectedColumnsPercent),
-      detectedColumnsPercent: Math.round(detectedColumnsPercent),
-      status: detectedColumnsPercent >= 15 ? "estimated" : "low-confidence",
+      outcome: confidencePercent >= 60 ? "detected" : "uncertain",
       method: "segformer",
+      obstructionPercent: Math.round(obstructionPercent),
+      skylineYPercent: Math.round(medianBoundary * 10) / 10,
+      confidencePercent,
+      detectedColumnsPercent: Math.round(detectedColumnsPercent),
       boundaryProfile: points,
     };
   } catch (error) {
-    console.warn("Segmentation failed; using heuristic fallback:", error);
-    return analyzeImageDataUrlHeuristic(imageDataUrl);
+    console.warn("SegFormer skyline detection failed:", error);
+    return null;
   }
 }
 
-function formatAngle(value: number | null): string {
-  return value === null ? "Unavailable" : `~${value.toFixed(1)}°`;
+async function analyzeFrameHybrid(
+  imageDataUrl: string,
+): Promise<SkylineCandidate> {
+  const [segmentation, heuristicResult] = await Promise.all([
+    segmentationSkylineCandidate(imageDataUrl),
+    heuristicSkylineCandidate(imageDataUrl),
+  ]);
+
+  return combineSkylineCandidates(segmentation, heuristicResult);
+}
+
+function formatCalibratedAltitude(
+  altitude: CalibratedSkylineAltitude,
+): string {
+  return `${altitude.altitudeDegrees.toFixed(1)}° ± ${altitude.uncertaintyDegrees.toFixed(1)}°`;
+}
+
+function formatFactorPercent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+function captureQualityLabel(
+  status: CaptureQuality["status"],
+): string {
+  return status === "good"
+    ? "Good"
+    : status === "fair"
+      ? "Fair"
+      : "Poor";
 }
 
 function getObstructionLabel(analysis?: ObstructionAnalysis): string {
-  if (!analysis || analysis.status === "low-confidence") return "Uncertain";
+  if (!analysis || analysis.outcome === "failed") {
+    return "Unavailable";
+  }
+  if (analysis.outcome === "uncertain") return "Uncertain";
+  if (analysis.outcome === "open-sky") return "Open sky";
   if (analysis.obstructionPercent < 20) return "Low";
   if (analysis.obstructionPercent < 45) return "Moderate";
   if (analysis.obstructionPercent < 70) return "High";
   return "Very high";
 }
 
+function issueLabel(issue: ScanSectorIssue | null | undefined): string {
+  if (issue === "missing") return "not captured";
+  if (issue === "failed") return "detection failed";
+  if (issue === "uncertain") return "uncertain detection";
+  if (issue === "low-quality") return "low capture quality";
+  return "ready";
+}
+
+function issueShortLabel(issue: ScanSectorIssue): string {
+  if (issue === "missing") return "Missing";
+  if (issue === "failed") return "Failed";
+  if (issue === "uncertain") return "Uncertain";
+  return "Low quality";
+}
+
 export default function HorizonScanner({
   onScanComplete,
   onCancel,
+  calibration = null,
 }: HorizonScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -365,6 +567,7 @@ export default function HorizonScanner({
     roll: number | null;
     source: "compass" | "estimated";
   } | null>(null);
+  const motionHistoryRef = useRef<MotionSample[]>([]);
   const onScanCompleteRef = useRef(onScanComplete);
   const captureInProgressRef = useRef(false);
 
@@ -377,7 +580,7 @@ export default function HorizonScanner({
   const [cameraReady, setCameraReady] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [heading, setHeading] = useState<number | null>(null);
-  const [pitch, setPitch] = useState<number | null>(null);
+  const [cameraPitch, setCameraPitch] = useState<number | null>(null);
   const [roll, setRoll] = useState<number | null>(null);
   const [headingSource, setHeadingSource] = useState<
     "compass" | "estimated" | null
@@ -506,7 +709,7 @@ export default function HorizonScanner({
         if (!task) continue;
 
         try {
-          const obstruction = await analyzeWithSegmentation(
+          const obstruction = await analyzeFrameHybrid(
             task.frame.imageDataUrl,
           );
 
@@ -515,7 +718,31 @@ export default function HorizonScanner({
           if (task.generation === scanGenerationRef.current) {
             const latestFrame = framesRef.current.get(task.sector);
             if (latestFrame?.capturedAt === task.frame.capturedAt) {
-              const analyzedFrame = { ...latestFrame, obstruction };
+              const quality = evaluateCaptureQuality({
+                ...task.conditions,
+                detection: {
+                  confidencePercent: obstruction.confidencePercent,
+                  outcome: obstruction.outcome,
+                  method: obstruction.method,
+                },
+              });
+              const calibratedAltitude = task.calibration
+                ? calibratedSkylineAltitude({
+                    outcome: obstruction.outcome,
+                    skylineYPercent: obstruction.skylineYPercent,
+                    boundaryProfile: obstruction.boundaryProfile,
+                    cameraPitchReadingDegrees:
+                      task.frame.cameraPitchDegrees,
+                    rollDegrees: task.frame.roll,
+                    calibration: task.calibration,
+                  })
+                : null;
+              const analyzedFrame = {
+                ...latestFrame,
+                obstruction,
+                calibratedAltitude,
+                quality,
+              };
               framesRef.current.set(task.sector, analyzedFrame);
               setFrames(
                 Array.from(framesRef.current.values()).sort(
@@ -530,9 +757,20 @@ export default function HorizonScanner({
           if (task.generation === scanGenerationRef.current) {
             const latestFrame = framesRef.current.get(task.sector);
             if (latestFrame?.capturedAt === task.frame.capturedAt) {
+              const failed = failedAnalysis();
+              const quality = evaluateCaptureQuality({
+                ...task.conditions,
+                detection: {
+                  confidencePercent: failed.confidencePercent,
+                  outcome: failed.outcome,
+                  method: failed.method,
+                },
+              });
               const analyzedFrame = {
                 ...latestFrame,
-                obstruction: lowConfidenceAnalysis(),
+                obstruction: failed,
+                calibratedAltitude: null,
+                quality,
               };
               framesRef.current.set(task.sector, analyzedFrame);
               setFrames(
@@ -629,12 +867,28 @@ export default function HorizonScanner({
 
       const imageDataUrl = canvas.toDataURL("image/jpeg", 0.7);
       const sector = getSector(orientation.azimuth);
+      const capturedAt = new Date();
+      const conditions: CaptureConditions = {
+        image: measureCapturedImage(canvas),
+        motion: analyzeMotion(
+          motionHistoryRef.current,
+          capturedAt.getTime(),
+        ),
+        orientation: {
+          pitch: orientation.pitch,
+          roll: orientation.roll,
+        },
+      };
       const frame: HorizonScanFrame = {
         azimuth: orientation.azimuth,
         pitch: orientation.pitch,
         roll: orientation.roll,
+        cameraPitchDegrees: cameraPitchFromDeviceOrientation(
+          orientation.pitch,
+          orientation.roll,
+        ),
         imageDataUrl,
-        capturedAt: new Date().toISOString(),
+        capturedAt: capturedAt.toISOString(),
         headingSource: orientation.source,
       };
 
@@ -649,6 +903,8 @@ export default function HorizonScanner({
         sector,
         frame,
         generation: scanGenerationRef.current,
+        conditions,
+        calibration,
       });
       setProcessingSectors((current) =>
         current.includes(sector) ? current : [...current, sector],
@@ -667,13 +923,13 @@ export default function HorizonScanner({
       // The lock protects only the quick camera-to-image copy, not AI analysis.
       captureInProgressRef.current = false;
     }
-  }, [processAnalysisQueue]);
+  }, [processAnalysisQueue, calibration]);
 
   useEffect(() => {
     if (!scanning) return;
 
-    let lastAutoCapturedSector: number | null = null;
     let lastSeenSector: number | null = null;
+    let sectorEnteredMs = 0;
     let previousHeading: number | null = null;
     let stableSince = 0;
 
@@ -699,21 +955,47 @@ export default function HorizonScanner({
       };
 
       setHeading(result.azimuth);
-      setPitch(nextPitch);
+      setCameraPitch(
+        cameraPitchFromDeviceOrientation(nextPitch, nextRoll),
+      );
       setRoll(nextRoll);
       setHeadingSource(result.source);
+
+      motionHistoryRef.current.push({
+        timeMs: nowMs,
+        heading: result.azimuth,
+        pitch: nextPitch,
+        roll: nextRoll,
+      });
+
+      motionHistoryRef.current = motionHistoryRef.current
+        .filter((sample) => nowMs - sample.timeMs <= 2_000)
+        .slice(-120);
 
       const sector = getSector(result.azimuth);
       setCurrentSector(sector);
 
       if (sector !== lastSeenSector) {
         lastSeenSector = sector;
+        sectorEnteredMs = nowMs;
         stableSince = nowMs;
         previousHeading = result.azimuth;
+
+        const existingIssue = sectorIssue(
+          framesRef.current.get(sector),
+        );
         setMessage(
           `Facing sector ${sector + 1}/24 (${getDirection(
             result.azimuth,
-          )}). Hold steady briefly to capture it.`,
+          )}). ${
+            existingIssue === null
+              ? "This direction is captured."
+              : existingIssue === "missing"
+                ? "Hold steady briefly to capture it."
+                : `Hold steady briefly to rebuild it (${issueLabel(
+                    existingIssue,
+                  )}).`
+          }`,
         );
       } else if (
         previousHeading === null ||
@@ -726,17 +1008,25 @@ export default function HorizonScanner({
 
       const headingIsStable =
         stableSince > 0 && nowMs - stableSince >= STABLE_HEADING_MS;
-      const sectorIsMissing = !framesRef.current.has(sector);
       const selectedTargetMatches =
         selectedSector === null || selectedSector === sector;
 
+      const currentFrame = framesRef.current.get(sector);
+      const needsCapture = sectorIssue(currentFrame) !== null;
+
+      // Only rebuild a flagged sector once per visit. A capture made during
+      // this visit (automatic or manual) also satisfies this, so analysis
+      // finishing while the phone is still held there cannot cause a loop.
+      const capturedThisVisit =
+        currentFrame !== undefined &&
+        Date.parse(currentFrame.capturedAt) >= sectorEnteredMs;
+
       if (
         headingIsStable &&
-        sectorIsMissing &&
-        selectedTargetMatches &&
-        lastAutoCapturedSector !== sector
+        needsCapture &&
+        !capturedThisVisit &&
+        selectedTargetMatches
       ) {
-        lastAutoCapturedSector = sector;
         captureFrame();
       }
     };
@@ -764,12 +1054,13 @@ export default function HorizonScanner({
     analysisQueueRef.current = [];
     framesRef.current.clear();
     latestOrientationRef.current = null;
+    motionHistoryRef.current = [];
     captureInProgressRef.current = false;
 
     setFrames([]);
     setProcessingSectors([]);
     setHeading(null);
-    setPitch(null);
+    setCameraPitch(null);
     setRoll(null);
     setHeadingSource(null);
     setCurrentSector(null);
@@ -825,6 +1116,7 @@ export default function HorizonScanner({
     stopCamera();
     framesRef.current.clear();
     latestOrientationRef.current = null;
+    motionHistoryRef.current = [];
     captureInProgressRef.current = false;
 
     setFrames([]);
@@ -847,17 +1139,61 @@ export default function HorizonScanner({
   const analyzedCount = frames.filter((frame) => frame.obstruction).length;
   const pendingCount = processingSectors.length;
 
-  const nextMissingSector = Array.from(
-    { length: SECTOR_COUNT },
-    (_, sector) => sector,
-  ).find((sector) => !framesRef.current.has(sector));
+  const assessments = assessScanSectors(frames);
+  const assessmentBySector = new Map(
+    assessments.map((assessment) => [assessment.sector, assessment]),
+  );
 
-  const guidedTarget =
-    selectedSector !== null
-      ? selectedSector
-      : currentSector !== null && !framesRef.current.has(currentSector)
-        ? currentSector
-        : nextMissingSector ?? currentSector;
+  const guidedTarget = selectGuidedSector({
+    assessments,
+    currentAzimuth: heading,
+    currentSector,
+    selectedSector,
+  });
+
+  const guidedAssessment =
+    guidedTarget === null
+      ? undefined
+      : assessmentBySector.get(guidedTarget);
+
+  const attentionAssessments = assessments.filter(
+    (
+      assessment,
+    ): assessment is ScanSectorAssessment & {
+      issue: ScanSectorIssue;
+    } => assessment.issue !== null,
+  );
+  const attentionCounts = {
+    missing: attentionAssessments.filter(
+      (assessment) => assessment.issue === "missing",
+    ).length,
+    failed: attentionAssessments.filter(
+      (assessment) => assessment.issue === "failed",
+    ).length,
+    uncertain: attentionAssessments.filter(
+      (assessment) => assessment.issue === "uncertain",
+    ).length,
+    lowQuality: attentionAssessments.filter(
+      (assessment) => assessment.issue === "low-quality",
+    ).length,
+  };
+  const attentionTotal = attentionAssessments.length;
+  const attentionSummary = [
+    attentionCounts.missing > 0
+      ? `${attentionCounts.missing} missing`
+      : null,
+    attentionCounts.failed > 0
+      ? `${attentionCounts.failed} failed`
+      : null,
+    attentionCounts.uncertain > 0
+      ? `${attentionCounts.uncertain} uncertain`
+      : null,
+    attentionCounts.lowQuality > 0
+      ? `${attentionCounts.lowQuality} low quality`
+      : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
 
   const turnInstruction = (() => {
     if (currentSector === null) {
@@ -865,47 +1201,112 @@ export default function HorizonScanner({
     }
 
     if (selectedSector !== null) {
+      const selected = assessmentBySector.get(selectedSector);
+      const selectedIssue = selected?.issue ?? null;
+
       return currentSector === selectedSector
         ? `You are pointing toward sector ${
             selectedSector + 1
-          }. Pause, then tap “Capture this direction”.`
+          }${selectedIssue ? ` — ${issueLabel(selectedIssue)}` : ""}. Pause, then tap “Capture this direction”.`
         : `Rotate slowly toward sector ${selectedSector + 1} (${Math.round(
             sectorCenter(selectedSector),
-          )}°).`;
+          )}°)${selectedIssue ? ` — ${issueLabel(selectedIssue)}` : ""}.`;
     }
 
     if (capturedCount === SECTOR_COUNT) {
-      return pendingCount > 0
-        ? "All sectors are captured. Wait for the remaining image analyses."
-        : "All 24 sectors are captured and analyzed. Review the estimates before finishing.";
+      if (pendingCount > 0) {
+        return "All sectors are captured. Wait for the remaining image analyses.";
+      }
+
+      if (attentionTotal > 0 && guidedTarget !== null) {
+        if (currentSector === guidedTarget) {
+          return `All sectors are captured. You are pointing toward sector ${
+            guidedTarget + 1
+          } (${issueLabel(
+            guidedAssessment?.issue,
+          )}). Pause briefly to rebuild it, or finish and review the estimates.`;
+        }
+
+        return `All sectors are captured, but ${attentionTotal} direction${
+          attentionTotal === 1 ? "" : "s"
+        } still need attention. Next is sector ${
+          guidedTarget + 1
+        } (${Math.round(
+          sectorCenter(guidedTarget),
+        )}°, ${issueLabel(
+          guidedAssessment?.issue,
+        )}). Rotate there to rebuild it, or finish and review the estimates.`;
+      }
+
+      return "All 24 sectors are captured and analyzed. Review the estimates before finishing.";
+    }
+
+    if (guidedTarget === null) {
+      return "Rotate slowly to review the horizon.";
     }
 
     if (currentSector === guidedTarget) {
-      return `You are pointing toward sector ${currentSector + 1}. Pause briefly to capture it.`;
+      return `You are pointing toward sector ${
+        currentSector + 1
+      } — ${issueLabel(
+        guidedAssessment?.issue,
+      )}. Pause briefly to capture it.`;
     }
 
-    return guidedTarget !== null
-      ? `Rotate clockwise toward sector ${guidedTarget + 1} (${Math.round(
-          sectorCenter(guidedTarget),
-        )}°). Keep the skyline visible.`
-      : "Rotate slowly to review the horizon.";
+    const distance =
+      heading === null
+        ? null
+        : Math.round(
+            clockwiseDistanceDegrees(
+              heading,
+              sectorCenter(guidedTarget),
+            ),
+          );
+
+    return `Rotate clockwise${
+      distance === null ? "" : ` ${distance}°`
+    } toward sector ${guidedTarget + 1} (${Math.round(
+      sectorCenter(guidedTarget),
+    )}°) — ${issueLabel(
+      guidedAssessment?.issue,
+    )}. Keep the skyline visible.`;
   })();
 
   const analyzedFrames = frames.filter((frame) => frame.obstruction);
+  const reliableFrames = analyzedFrames.filter(
+    (frame) =>
+      frame.obstruction?.outcome === "detected" ||
+      frame.obstruction?.outcome === "open-sky",
+  );
   const averageObstruction =
-    analyzedFrames.length > 0
+    reliableFrames.length > 0
       ? Math.round(
-          analyzedFrames.reduce(
+          reliableFrames.reduce(
             (sum, frame) =>
               sum + (frame.obstruction?.obstructionPercent ?? 0),
             0,
-          ) / analyzedFrames.length,
+          ) / reliableFrames.length,
         )
       : null;
 
-  const lowConfidenceCount = analyzedFrames.filter(
-    (frame) => frame.obstruction?.status === "low-confidence",
+  const uncertainCount = analyzedFrames.filter(
+    (frame) => frame.obstruction?.outcome === "uncertain",
   ).length;
+  const failedCount = analyzedFrames.filter(
+    (frame) => frame.obstruction?.outcome === "failed",
+  ).length;
+
+  const qualityCounts = {
+    good: analyzedFrames.filter(
+      (frame) => frame.quality?.status === "good",
+    ).length,
+    fair: analyzedFrames.filter(
+      (frame) => frame.quality?.status === "fair",
+    ).length,
+    poor: analyzedFrames.filter(
+      (frame) => frame.quality?.status === "poor",
+    ).length,
+  };
 
   return (
     <section className="space-y-4 rounded-xl border p-3 sm:space-y-5 sm:p-5">
@@ -918,7 +1319,9 @@ export default function HorizonScanner({
           Hold your phone vertically and rotate through a full 360 degrees.
           Each image is saved immediately and analyzed locally in the
           background, so you do not need to wait for the AI model between
-          directions.
+          directions. Guidance prioritizes missing directions first, then
+          failed, uncertain, or low-quality captures, and rebuilds a flagged
+          direction when you pause in it.
         </p>
       </div>
 
@@ -1004,9 +1407,11 @@ export default function HorizonScanner({
             </p>
           </div>
           <div className="rounded-lg bg-gray-50 p-2 dark:bg-gray-900 sm:p-3">
-            <p className="text-xs text-gray-500">Pitch</p>
+            <p className="text-xs text-gray-500">Camera pitch</p>
             <p className="mt-1 font-semibold tabular-nums">
-              {pitch === null ? "—" : `${pitch.toFixed(0)}°`}
+              {cameraPitch === null
+                ? "—"
+                : `${cameraPitch.toFixed(1)}°`}
             </p>
           </div>
           <div className="rounded-lg bg-gray-50 p-2 dark:bg-gray-900 sm:p-3">
@@ -1023,16 +1428,66 @@ export default function HorizonScanner({
           {capturedCount === SECTOR_COUNT
             ? pendingCount > 0
               ? `All sectors captured · ${pendingCount} analyses pending`
-              : "All 24 sectors captured and analyzed"
+              : attentionTotal > 0
+                ? `${attentionTotal} direction${
+                    attentionTotal === 1 ? "" : "s"
+                  } need attention`
+                : "All 24 sectors captured and analyzed"
             : guidedTarget !== null
               ? `Next target: sector ${guidedTarget + 1}/24 · ${Math.round(
                   sectorCenter(guidedTarget),
-                )}°`
+                )}° · ${issueLabel(guidedAssessment?.issue)}`
               : "Waiting for compass heading"}
         </p>
         <p className="mt-1 text-sm text-gray-700 dark:text-gray-200">
           {turnInstruction}
         </p>
+
+        {attentionTotal > 0 && (
+          <div className="mt-3 border-t border-blue-200 pt-3 dark:border-blue-900">
+            <p className="text-xs font-medium text-blue-900 dark:text-blue-100">
+              Needs attention · {attentionSummary}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {attentionAssessments
+                .slice()
+                .sort(
+                  (a, b) => a.sector - b.sector,
+                )
+                .map((assessment) => (
+                  <button
+                    key={assessment.sector}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSector(assessment.sector);
+                      setError(null);
+                      setMessage(
+                        `Sector ${assessment.sector + 1} selected (${Math.round(
+                          sectorCenter(assessment.sector),
+                        )}°) — ${issueLabel(
+                          assessment.issue,
+                        )}. Point the camera toward this heading, then capture it to update its estimate.`,
+                      );
+                    }}
+                    className={`min-h-9 rounded-full border px-2.5 py-1 text-xs ${
+                      assessment.sector === guidedTarget
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-blue-300 bg-white/60 text-blue-900 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-100"
+                    }`}
+                  >
+                    {String(assessment.sector + 1).padStart(2, "0")} ·{" "}
+                    {issueShortLabel(assessment.issue)}
+                  </button>
+                ))}
+            </div>
+            <p className="mt-2 text-xs text-blue-800/80 dark:text-blue-200/80">
+              Flags are ordered missing/failed, then uncertain, then low
+              quality. Automatic guidance follows the nearest flagged sector
+              clockwise, and passing a flagged sector can rebuild it
+              automatically once per visit.
+            </p>
+          </div>
+        )}
 
         {headingSource === "estimated" && (
           <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
@@ -1084,6 +1539,9 @@ export default function HorizonScanner({
             const isCurrent = currentSector === sector;
             const isTarget = guidedTarget === sector;
             const center = sectorCenter(sector);
+            const sectorAssessment = assessmentBySector.get(sector);
+            const needsRecapture =
+              sectorAssessment?.issue === "low-quality";
 
             return (
               <button
@@ -1095,7 +1553,9 @@ export default function HorizonScanner({
                   setMessage(
                     `Sector ${sector + 1} selected (${Math.round(
                       center,
-                    )}°). Point the camera toward this heading, then capture it to update its estimate.`,
+                    )}°) — ${issueLabel(
+                      sectorAssessment?.issue,
+                    )}. Point the camera toward this heading, then capture it to update its estimate.`,
                   );
                 }}
                 aria-pressed={isTarget}
@@ -1104,21 +1564,27 @@ export default function HorizonScanner({
                 )} degrees, ${
                   isProcessing
                     ? "analysis pending"
-                    : captured
-                      ? "captured"
-                      : "missing"
+                    : sectorAssessment?.issue
+                      ? issueShortLabel(sectorAssessment.issue)
+                      : captured
+                        ? "captured"
+                        : "missing"
                 }`}
                 className={`min-h-[62px] rounded-lg border p-1 text-center text-xs transition sm:min-h-14 sm:p-2 sm:text-sm ${
                   isProcessing
                     ? "border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
                     : captured
-                      ? analysis?.status === "low-confidence"
-                        ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                        : "border-green-600 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-200"
+                      ? analysis?.outcome === "failed"
+                        ? "border-red-500 bg-red-50 text-red-900 dark:bg-red-950 dark:text-red-200"
+                        : analysis?.outcome === "uncertain"
+                          ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                          : needsRecapture
+                            ? "border-orange-500 bg-orange-50 text-orange-900 dark:bg-orange-950 dark:text-orange-200"
+                            : "border-green-600 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-200"
                       : isTarget
                         ? "border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
                         : "border-gray-300 dark:border-gray-700"
-                }`}
+                }${isTarget ? " ring-2 ring-blue-500" : ""}`}
               >
                 <span className="block font-semibold">
                   {String(sector + 1).padStart(2, "0")}
@@ -1130,25 +1596,42 @@ export default function HorizonScanner({
                   {isProcessing
                     ? "Analyzing…"
                     : captured
-                      ? `${analysis?.obstructionPercent ?? "—"}% blocked`
+                      ? analysis
+                        ? analysis.outcome === "failed"
+                          ? "Detection failed"
+                          : analysis.outcome === "open-sky"
+                            ? "Open sky"
+                            : analysis.outcome === "uncertain"
+                              ? `Uncertain · ${analysis.obstructionPercent}%`
+                              : `${analysis.obstructionPercent}% blocked`
+                        : "Analyzing…"
                       : isCurrent
                         ? "Here"
                         : "Missing"}
                 </span>
-                {captured && analysis?.status === "low-confidence" && (
-                  <span className="block text-[10px] sm:text-xs">
-                    Check result
+                {captured && needsRecapture && (
+                  <span className="block text-[10px] font-medium text-orange-600 dark:text-orange-400 sm:text-xs">
+                    Recapture
                   </span>
                 )}
+                {captured &&
+                  !needsRecapture &&
+                  analysis?.outcome === "uncertain" && (
+                    <span className="block text-[10px] sm:text-xs">
+                      Check result
+                    </span>
+                  )}
               </button>
             );
           })}
         </div>
 
         <p className="text-xs text-gray-500">
-          Blue sectors are being analyzed; green sectors have an estimate;
-          amber sectors have low-confidence results. Select any sector to
-          target or recapture it. All 24 sectors are required.
+          Blue sectors are being analyzed; green sectors have a usable
+          estimate; amber sectors are uncertain; orange sectors have low
+          capture quality; red sectors failed detection. The guided target has
+          a blue ring. Select any sector to target or recapture it. All 24
+          sectors are required.
         </p>
       </div>
 
@@ -1156,20 +1639,21 @@ export default function HorizonScanner({
         <div>
           <h3 className="font-semibold">Obstruction analysis</h3>
           <p className="mt-1 text-xs text-gray-500">
-            SegFormer analyzes each saved image in the background. The
-            heuristic is used only if segmentation fails or returns too few
-            boundary points.
+            SegFormer and the colour heuristic analyze each saved image in
+            parallel. Agreement raises confidence; disagreement or a weak
+            boundary is reported as uncertain, and a failed detection is never
+            treated as open sky.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
           <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
             <p className="text-xs text-gray-500">Mean image obstruction</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">
               {averageObstruction === null ? "—" : `${averageObstruction}%`}
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              Across {analyzedCount} analyzed sectors
+              Across {reliableFrames.length} reliable sectors
             </p>
           </div>
           <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
@@ -1178,7 +1662,19 @@ export default function HorizonScanner({
               {pendingCount}
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              {lowConfidenceCount} low-confidence results
+              {uncertainCount} uncertain · {failedCount} failed
+            </p>
+          </div>
+          <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
+            <p className="text-xs text-gray-500">Capture quality</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">
+              {analyzedCount === 0
+                ? "—"
+                : `${qualityCounts.good}/${analyzedCount}`}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              {qualityCounts.good} good · {qualityCounts.fair} fair ·{" "}
+              {qualityCounts.poor} poor
             </p>
           </div>
         </div>
@@ -1206,14 +1702,21 @@ export default function HorizonScanner({
                           {getDirection(frame.azimuth)}
                         </p>
                         <p className="mt-1 text-xs text-gray-500">
-                          {getObstructionLabel(analysis)} obstruction ·{" "}
-                          {analysis.confidencePercent}% confidence
+                          {analysis.outcome === "failed"
+                            ? "Detection failed"
+                            : analysis.outcome === "open-sky"
+                              ? "Open sky — no meaningful obstruction"
+                              : analysis.outcome === "uncertain"
+                                ? `Uncertain estimate · ${analysis.confidencePercent}% confidence`
+                                : `${getObstructionLabel(analysis)} obstruction · ${analysis.confidencePercent}% confidence`}
                         </p>
                         <p className="mt-1 text-xs text-gray-500">
                           Method:{" "}
                           {analysis.method === "segformer"
                             ? "SegFormer AI segmentation"
-                            : "Heuristic fallback"}
+                            : analysis.method === "hybrid"
+                              ? "Hybrid SegFormer + heuristic"
+                              : "Heuristic only"}
                         </p>
                       </div>
                       <p className="shrink-0 text-lg font-semibold tabular-nums">
@@ -1224,9 +1727,11 @@ export default function HorizonScanner({
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
                       <div
                         className={`h-full rounded-full ${
-                          analysis.status === "low-confidence"
-                            ? "bg-amber-500"
-                            : "bg-blue-600"
+                          analysis.outcome === "failed"
+                            ? "bg-red-500"
+                            : analysis.outcome === "uncertain"
+                              ? "bg-amber-500"
+                              : "bg-blue-600"
                         }`}
                         style={{
                           width: `${analysis.obstructionPercent}%`,
@@ -1240,17 +1745,88 @@ export default function HorizonScanner({
                         from image top
                       </p>
                       <p>
-                        Approx. image-relative angle:{" "}
-                        {formatAngle(analysis.estimatedSkylineAngleDegrees)}
+                        Calibrated altitude:{" "}
+                        {analysis.outcome === "failed"
+                          ? "unavailable"
+                          : analysis.outcome === "open-sky"
+                            ? "open sky"
+                            : frame.calibratedAltitude
+                              ? formatCalibratedAltitude(
+                                  frame.calibratedAltitude,
+                                )
+                              : calibration
+                                ? "unavailable (no camera pitch)"
+                                : "not calibrated"}
                       </p>
                     </div>
 
-                    {analysis.status === "low-confidence" && (
-                      <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                        The algorithm could not confidently identify the
-                        skyline. This percentage may be inaccurate.
-                      </p>
+                    {frame.quality && (
+                      <div className="mt-3 rounded-lg border p-2 sm:p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium">
+                            Capture quality
+                          </p>
+                          <p
+                            className={`text-xs font-semibold ${
+                              frame.quality.status === "good"
+                                ? "text-green-700 dark:text-green-400"
+                                : frame.quality.status === "fair"
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "text-red-600 dark:text-red-400"
+                            }`}
+                          >
+                            {frame.quality.score}/100 ·{" "}
+                            {captureQualityLabel(frame.quality.status)}
+                          </p>
+                        </div>
+
+                        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-gray-500">
+                          <p>
+                            Heading stability:{" "}
+                            {formatFactorPercent(
+                              frame.quality.factors.headingStability,
+                            )}
+                          </p>
+                          <p>
+                            Image sharpness:{" "}
+                            {formatFactorPercent(
+                              frame.quality.factors.sharpness,
+                            )}
+                          </p>
+                          <p>
+                            Exposure:{" "}
+                            {formatFactorPercent(
+                              frame.quality.factors.exposure,
+                            )}
+                          </p>
+                          <p>
+                            Skyline detection:{" "}
+                            {formatFactorPercent(
+                              frame.quality.factors.detection,
+                            )}
+                          </p>
+                        </div>
+
+                        {frame.quality.issues.length > 0 && (
+                          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-amber-700 dark:text-amber-300">
+                            {frame.quality.issues.map(
+                              (issue, issueIndex) => (
+                                <li key={issueIndex}>{issue}</li>
+                              ),
+                            )}
+                          </ul>
+                        )}
+
+                        {frame.quality.recaptureRecommended && (
+                          <p className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">
+                            This capture may be unreliable. Capture this
+                            direction again.
+                          </p>
+                        )}
+                      </div>
                     )}
+
+
                   </div>
                 );
               })}
@@ -1266,9 +1842,10 @@ export default function HorizonScanner({
         <p className="text-xs text-gray-500">
           Obstruction percentage estimates the portion of the image below the
           detected boundary. Skyline position is measured in image
-          coordinates. The angle assumes a 60° vertical field of view and is
-          only a rough image-relative estimate; it is not a calibrated
-          altitude above the astronomical horizon.
+          coordinates. A physical altitude is shown only when the camera is
+          calibrated; it uses the calibrated vertical field of view and the
+          recorded camera pitch, with an estimated uncertainty. Without
+          calibration, skyline positions stay image-relative.
         </p>
       </section>
 
@@ -1333,10 +1910,14 @@ export default function HorizonScanner({
       <p className="text-xs text-gray-500">
         Images and analysis are processed locally in the browser. Night
         scenes, clouds, haze, sunsets, and unusual foreground colors can
-        produce inaccurate estimates. Device pitch and roll are recorded as
-        sensor readings; they are not used as calibrated camera angles.
-        Images and measurements remain in browser memory unless the parent
-        component saves them.
+        produce inaccurate estimates. Capture quality combines heading
+        stability, device movement, exposure, sharpness, and skyline detection
+        confidence; it is a heuristic score, not a calibrated probability.
+        Calibrated altitudes combine the measured vertical field of view with
+        the device tilt sensor; they remain estimates. Level the phone while
+        scanning and verify important directions independently. Images and
+        measurements remain in browser memory unless the parent component
+        saves them.
       </p>
     </section>
   );
