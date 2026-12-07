@@ -22,6 +22,80 @@ type Segmenter = (
 let segmenterPromise: Promise<Segmenter> | null = null;
 let runtimeConfigured = false;
 
+/**
+ * Observable state of the SegFormer download. The scanner renders it so the
+ * observer can tell why the first analyses are slow and whether detection is
+ * available at all.
+ */
+export type SegmentationModelStatus =
+  | { state: "idle" }
+  | { state: "loading"; progressPercent: number | null }
+  | { state: "ready" }
+  | { state: "error"; message: string };
+
+const IDLE_STATUS: SegmentationModelStatus = { state: "idle" };
+
+let modelStatus: SegmentationModelStatus = IDLE_STATUS;
+const statusListeners = new Set<() => void>();
+
+function setModelStatus(next: SegmentationModelStatus): void {
+  modelStatus = next;
+  statusListeners.forEach((listener) => listener());
+}
+
+/** Returns the same object until the status changes, so it is safe as a
+ * `useSyncExternalStore` snapshot. */
+export function getSegmentationModelStatus(): SegmentationModelStatus {
+  return modelStatus;
+}
+
+/** Server/hydration snapshot: nothing has been downloaded yet. */
+export function getSegmentationModelServerStatus(): SegmentationModelStatus {
+  return IDLE_STATUS;
+}
+
+export function subscribeToSegmentationModelStatus(
+  listener: () => void,
+): () => void {
+  statusListeners.add(listener);
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
+type ModelProgressInfo = {
+  status?: string;
+  progress?: number;
+};
+
+function handleModelProgress(info: ModelProgressInfo): void {
+  if (info.status === "ready") {
+    setModelStatus({ state: "ready" });
+    return;
+  }
+
+  // Per-file byte progress arrives both as `progress_total` (aggregate across
+  // every file) and as `progress` (one file). Only the aggregate is shown, and
+  // the per-file event must not overwrite it with a smaller number.
+  if (info.status === "progress_total") {
+    const percent =
+      typeof info.progress === "number" && Number.isFinite(info.progress)
+        ? Math.min(100, Math.max(0, Math.round(info.progress)))
+        : null;
+
+    setModelStatus({ state: "loading", progressPercent: percent });
+    return;
+  }
+
+  if (info.status === "progress") return;
+
+  if (info.status === "initiate" || info.status === "download") {
+    if (modelStatus.state !== "loading") {
+      setModelStatus({ state: "loading", progressPercent: null });
+    }
+  }
+}
+
 function configureRuntime(): void {
   if (runtimeConfigured) return;
   runtimeConfigured = true;
@@ -40,16 +114,30 @@ async function getSegmenter(): Promise<Segmenter> {
   configureRuntime();
 
   if (!segmenterPromise) {
-    segmenterPromise = pipeline(
-      "image-segmentation",
-      MODEL_ID,
-    ) as unknown as Promise<Segmenter>;
+    setModelStatus({ state: "loading", progressPercent: null });
+
+    segmenterPromise = pipeline("image-segmentation", MODEL_ID, {
+      progress_callback: handleModelProgress,
+    }) as unknown as Promise<Segmenter>;
   }
 
   try {
-    return await segmenterPromise;
+    const segmenter = await segmenterPromise;
+
+    if (modelStatus.state !== "ready") {
+      setModelStatus({ state: "ready" });
+    }
+
+    return segmenter;
   } catch (error) {
     segmenterPromise = null;
+    setModelStatus({
+      state: "error",
+      message:
+        error instanceof Error
+          ? error.message
+          : "The detection model could not be loaded.",
+    });
 
     // If the proxy worker cannot start, retry on the main thread on the next
     // frame so detection still works, even if the UI is less responsive.

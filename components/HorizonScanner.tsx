@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   analyzeMotion,
   EMPTY_IMAGE_QUALITY,
@@ -15,7 +21,13 @@ import {
   combineSkylineCandidates,
   type SkylineCandidate,
 } from "@/lib/skylineDetection";
-import { segmentSky } from "@/lib/skySegmentation";
+import {
+  getSegmentationModelServerStatus,
+  getSegmentationModelStatus,
+  segmentSky,
+  subscribeToSegmentationModelStatus,
+  type SegmentationModelStatus,
+} from "@/lib/skySegmentation";
 import {
   calibratedSkylineAltitude,
   cameraPitchFromDeviceOrientation,
@@ -552,6 +564,99 @@ function issueShortLabel(issue: ScanSectorIssue): string {
   return "Low quality";
 }
 
+function segmentationModelLabel(status: SegmentationModelStatus): string {
+  switch (status.state) {
+    case "loading":
+      return status.progressPercent === null
+        ? "Downloading the detection model…"
+        : `Downloading the detection model… ${status.progressPercent}%`;
+    case "ready":
+      return "Detection model ready — analyses run in the background.";
+    case "error":
+      return "Detection model unavailable. Captures fall back to on-device analysis and the download retries on the next capture.";
+    default:
+      return "The detection model downloads once, on your first capture.";
+  }
+}
+
+function segmentationModelAnnouncement(status: SegmentationModelStatus): string {
+  switch (status.state) {
+    case "loading":
+      return "Detection model loading";
+    case "ready":
+      return "Detection model ready";
+    case "error":
+      return "Detection model unavailable";
+    default:
+      return "Detection model not loaded";
+  }
+}
+
+function SegmentationModelIndicator({
+  status,
+}: {
+  status: SegmentationModelStatus;
+}) {
+  const isLoading = status.state === "loading";
+  const percent = isLoading ? status.progressPercent : null;
+
+  return (
+    <div
+      className={`rounded-lg border px-3 py-2 text-xs sm:text-sm ${
+        status.state === "error"
+          ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+          : status.state === "ready"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+            : "border-gray-300 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+      }`}
+    >
+      <div className="flex items-start gap-2">
+        <span
+          aria-hidden="true"
+          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+            status.state === "error"
+              ? "bg-amber-500"
+              : status.state === "ready"
+                ? "bg-emerald-500"
+                : status.state === "loading"
+                  ? "animate-pulse bg-blue-500"
+                  : "bg-gray-400"
+          }`}
+        />
+        <p className="min-w-0">{segmentationModelLabel(status)}</p>
+      </div>
+
+      <span role="status" className="sr-only">
+        {segmentationModelAnnouncement(status)}
+      </span>
+
+      {isLoading && (
+        <div
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
+          role="progressbar"
+          aria-label="Detection model download"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent ?? undefined}
+        >
+          <div
+            className={`h-full rounded-full bg-blue-600 ${
+              percent === null ? "w-1/3 animate-pulse" : "transition-all"
+            }`}
+            style={percent === null ? undefined : { width: `${percent}%` }}
+          />
+        </div>
+      )}
+
+      {status.state === "error" && (
+        <p className="mt-1 break-words text-[11px] opacity-80 sm:text-xs">
+          {status.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function HorizonScanner({
   onScanComplete,
   onCancel,
@@ -589,6 +694,11 @@ export default function HorizonScanner({
   const [processingSectors, setProcessingSectors] = useState<number[]>([]);
   const [currentSector, setCurrentSector] = useState<number | null>(null);
   const [selectedSector, setSelectedSector] = useState<number | null>(null);
+  const modelStatus = useSyncExternalStore(
+    subscribeToSegmentationModelStatus,
+    getSegmentationModelStatus,
+    getSegmentationModelServerStatus,
+  );
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState(
     "Allow camera and motion access to begin.",
@@ -1324,6 +1434,8 @@ export default function HorizonScanner({
           direction when you pause in it.
         </p>
       </div>
+
+      <SegmentationModelIndicator status={modelStatus} />
 
       <div className="relative overflow-hidden rounded-xl bg-black">
         <video
