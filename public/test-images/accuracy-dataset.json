@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "trees-buildings",
+      "file": "trees-buildings.jpg",
+      "condition": "mixed",
+      "annotation": null,
+      "notes": "Deciduous canopy across the lower left, apartment tower on the right."
+    },
+    {
+      "id": "branches",
+      "file": "branches.jpg",
+      "condition": "buildings",
+      "annotation": null,
+      "notes": "Dense city skyline with tree line along the bottom edge."
+    },
+    {
+      "id": "city-skyline",
+      "file": "city-skyline.jpg",
+      "condition": "buildings",
+      "annotation": null
+    },
+    {
+      "id": "sunset",
+      "file": "sunset.jpg",
+      "condition": "sunset-low-light",
+      "annotation": null
+    },
+    {
+      "id": "twilight",
+      "file": "twilight.jpg",
+      "condition": "mixed",
+      "annotation": null
+    }
+  ]
+}

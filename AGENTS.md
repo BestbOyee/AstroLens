@@ -42,7 +42,7 @@ npm run dev        # Next.js 16 dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (125 tests, ~1s)
+npm run test:run   # Vitest, one pass (148 tests, ~1s)
 npm test           # Vitest watch mode
 ```
 
@@ -79,13 +79,17 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | 24-sector guided scan | `components/HorizonScanner.tsx` |
 | Review workflow + save gate | `components/HorizonScanReview.tsx`, `lib/horizonReview.ts` |
 | Merge reviewed values | `lib/horizonScanIntegration.ts` |
+| Accuracy scoring + dataset format | `lib/horizonAccuracy.ts` |
+| Accuracy benchmark page (annotate + score) | `app/accuracy/page.tsx`, `public/test-images/accuracy-dataset.json` |
 | Manual 8-direction horizon | `components/HorizonEditor.tsx` |
 | Saved observing sites | `components/LocationSelector.tsx` |
 | Star chart | `components/SkyMap.tsx` |
 | Weather | `hooks/useCurrentWeather.ts`, `components/WeatherPanel.tsx` |
 | Domain types | `types/astronomy.ts` |
 
-Routes: `/` (landing), `/sky`, `/recommendations`, `/telescopes`, `/objects/[id]`, `/test-astronomy`, `/test-horizon`.
+Routes: `/` (landing), `/sky`, `/recommendations`, `/telescopes`, `/objects/[id]`, `/test-astronomy`, `/test-horizon`, `/accuracy`.
+
+The accuracy dataset currently ships **unlabeled**: no MAE, p90, false-obstruction, or altitude-error figure exists until real photographs are annotated. Do not quote accuracy numbers from unit tests or synthetic scenes as if they measured field performance.
 
 ## Domain rules that must not be broken
 
