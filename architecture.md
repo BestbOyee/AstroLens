@@ -74,7 +74,7 @@ app/
   page.tsx                      Landing page (CTA to /sky)
   globals.css                   Tailwind v4 import, theme vars, base sizing
   sky/page.tsx                  "Explore the Sky": recommendations + sky map
-  sky/3d/page.tsx               Phase 1 3D sky route (client-only renderer)
+  sky/3d/page.tsx               Phase 4 3D sky route (client-only renderer)
   recommendations/page.tsx      "Observe": profile settings, Bortle, weather,
                                 horizon scanner, manual horizon + location
   telescopes/page.tsx           Static telescope catalog/comparison (client)
@@ -124,7 +124,7 @@ lib/
   horizon.ts                    Horizon profile interpolation + source labels
   horizonMeasurements.ts        Provenance, uncertainty, stored-profile parsing
   horizonRescan.ts              Rescan targets + old/new comparison
-  skyCoordinates.ts             Alt/az ↔ East–Up–North vectors (3D foundation)
+  skyCoordinates.ts             Alt/az ↔ right-handed East–Up–South vectors
   webgl.ts                      One-time WebGL capability store
   captureQuality.ts             Capture validation (motion, exposure,
                                 sharpness, orientation, detection)
@@ -390,7 +390,7 @@ Every page that reads the clock stores a `Date` in state and refreshes it on a 6
 | --- | --- | --- |
 | `/` | static | Landing page with CTA to `/sky` |
 | `/sky` | client page | Ranked recommendations, weather adjustment, sky chart (2D primary) |
-| `/sky/3d` | static shell + client-only renderer | Phase 1 3D dome: EUN cardinal directions, look/zoom controls, resets; Three is lazy-loaded only here |
+| `/sky/3d` | static shell + client-only renderer | Phase 4 3D dome: EUS cardinal directions, shared stars and constellations, catalog objects with blocked styling, measured-horizon silhouette with provenance/uncertainty, look/zoom controls; Three is lazy-loaded only here |
 | `/recommendations` | client page | Observing profile, Bortle, weather, horizon scanner, manual horizon, location |
 | `/telescopes` | client page | 4 representative telescope configs, search, detail, comparison (static data, no engine coupling) |
 | `/objects/[id]` | static generation + `await params` | Object detail for every catalog id; unknown ids render the 404 page with a 404 status |
@@ -404,7 +404,7 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 
 ## 10. Tests and benchmarks
 
-`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **17 files, 203 tests, all passing** (~1.3 s).
+`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **20 files, 226 tests, all passing** (~1.3 s).
 
 | File | Coverage |
 | --- | --- |
@@ -424,7 +424,7 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 | `lib/horizonMeasurements.test.ts` | Quadrature uncertainty and its 25° cap, provenance parsing/validation, stored-profile parsing with metadata stripping and duplicate collapse, provenance summary and display strings |
 | `lib/horizonScanIntegration.test.ts` | Scan merge provenance, 7.5° replacement boundary and sorting, manual merge preserving scan points, invalid-input rejection |
 | `lib/horizonRescan.test.ts` | Sector grouping and centres, azimuth wraparound, nearest stored measurement, comparison thresholds and change flags |
-| `lib/skyCoordinates.test.ts` | EUN cardinal vectors, zenith, radius scaling, alt/az round trips, pitch clamping, compass labels |
+| `lib/skyCoordinates.test.ts` | EUS cardinal vectors, zenith, radius scaling, alt/az round trips, pitch clamping, compass labels |
 
 The benchmarks import `analyzeImagePixels` directly from the React component file, so that file must stay free of browser-only top-level side effects.
 
@@ -447,8 +447,8 @@ The benchmarks import `analyzeImagePixels` directly from the React component fil
 13. **Lint debt:** `npm run lint` exits non-zero on four `react-hooks/set-state-in-effect` errors (`context/ObservatoryContext.tsx`, `components/LocationSelector.tsx` twice, `app/sky/page.tsx`) caused by the deliberate "render defaults, hydrate from `localStorage`/clock in an effect" pattern, plus three `<img>` warnings for data-URL previews. These predate the current React Compiler lint rules; resolving them means changing how client-only state is hydrated, not a local edit.
 14. **Horizon resolution is fixed at 15°.** Each capture is localised to a sector and reduced to a median boundary row, so sub-sector skyline detail cannot be attributed to a sub-sector azimuth. Variable-density scanning was investigated and deliberately deferred (§7.8); the 45° interpolation bound and provenance display stop a sparse profile from implying detail it does not have. The targeted rescan has not been exercised on a device.
 15. **Environment change detection is manual.** A rescan compares new estimates with stored ones and flags differences beyond the combined uncertainty, but there is no background monitoring or classification of the cause (construction, trees, camera conditions). Flagged changes are advisory and never auto-applied.
-16. **The 3D sky is a Phase 1 foundation only.** `/sky/3d` renders the dome, horizon ring, cardinal markers, and camera controls; it has no stars, planets, deep-sky objects, measured horizon silhouette, coordinate grid, or time controls yet. It has been verified in headless Chrome with SwiftShader, not on physical iOS/Android GPUs, and its WebGL fallback is a prominent link to the 2D chart rather than an embedded chart.
-17. **2D/3D parity is not yet guaranteed.** `SkyMap` still computes its own 24 star positions and ignores refraction, while the 3D scene uses `lib/skyCoordinates.ts` for orientation. Phase 2 must extract a shared star/catalog scene model and move the 2D map onto it before the two views can be called the same sky.
+16. **The 3D sky is still partial.** `/sky/3d` renders the dome, horizon ring, cardinal markers, catalog stars, constellation lines, catalog objects, a continuous measured-horizon silhouette, and camera controls; it has no coordinate grid, time controls, or target selection yet. The silhouette is a sampled angular surface, not a 3D scan, and its uncertainty caps exist only at recorded directions. It has been verified in headless Chrome with SwiftShader, not on physical iOS/Android GPUs.
+17. **2D/3D target layers differ deliberately.** Both views share the star catalog, `buildSkyScene` positions, and refraction. The 3D dome shows every catalog object above the mathematical horizon and marks objects blocked by the measured horizon; the 2D chart shows only recommended targets and also renders star names. Do not call the two views identical until those layers converge.
 
 ---
 
@@ -462,14 +462,17 @@ The benchmarks import `analyzeImagePixels` directly from the React component fil
 
 ---
 
-## 13. 3D sky foundation (Phase 1 — `/sky/3d`, `components/sky/*`, `lib/skyCoordinates.ts`)
+## 13. 3D sky (Phase 1–4 — `/sky/3d`, `components/sky/*`, `lib/skyScene.ts`, `lib/skyCoordinates.ts`, `lib/skyHorizonSilhouette.ts`)
 
-A hybrid 3D planetarium is planned; Phase 1 establishes the renderer and the coordinate contract without adding astronomy objects yet.
+A hybrid 3D planetarium is planned. Phase 1 established the renderer and coordinate contract; Phase 2 added a shared star/catalog scene model; Phase 3 added the catalog-object layer with blocked-horizon styling; Phase 4 draws the measured horizon as a continuous, provenance-styled silhouette.
 
 - **Route and loading:** `/sky/3d` is a server page with metadata that renders `Sky3DLoader` (`"use client"`). The loader reads WebGL support from a `useSyncExternalStore` capability store (`lib/webgl.ts`; server snapshot `"unknown"` → preparing state) and only then dynamically imports `SkyView3D` with `ssr: false`. Three and React Three Fiber are therefore absent from `/sky` and every other route's initial bundle. Without WebGL the page shows a fallback with a link to the 2D chart.
-- **Frame:** the scene uses East–Up–North (`+X` east, `+Y` zenith, `+Z` north). `lib/skyCoordinates.ts` converts `(altitude, azimuth)` to `r·(cos alt·sin az, sin alt, cos alt·cos az)` and back, plus `clampViewPitch` (±85°) and the 16-wind `compassLabel`. Altitude/azimuth never get computed in the renderer; future objects must come from `getBodyPosition`/`getDeepSkyPosition`.
-- **Scene contents:** a canvas-textured gradient dome (BackSide sphere, radius 100), a horizon `lineLoop` at radius 0.995R, tick marks every 15° (longer at cardinals), and billboarded N/E/S/W labels at 5° altitude. A camera sits at the origin, and its orientation is derived from yaw/pitch into a quaternion handed to a declarative `<perspectiveCamera>`; no Three object is mutated from React render code.
+- **Frame:** the scene uses a right-handed East–Up–South frame (`+X` east, `+Y` zenith, `−Z` north, `+Z` south). A Y-up frame with north as `+Z` is left-handed and mirrors the sky east–west; do not switch it back. `lib/skyCoordinates.ts` converts `(altitude, azimuth)` to `r·(cos alt·sin az, sin alt, −cos alt·cos az)` and back, plus `clampViewPitch` (±85°) and the 16-wind `compassLabel`. Altitude/azimuth never get computed in the renderer.
+- **Shared scene:** `data/stars.ts` holds the 24-star catalog and constellation chains. `lib/skyScene.ts#buildSkyScene` calculates each star's refracted horizontal position through `getDeepSkyPosition`, drops stars at or below the horizon, emits a constellation segment only when both endpoints are visible, and filters positioned targets. `SkyMap` and `SkyView3D` both call it; the shared scene refreshes once a minute on `/sky/3d`.
+- **Target layer:** `lib/skyCatalogTargets.ts#buildCatalogTargets` positions every catalog object with `getCatalogPositions`, drops objects at or below the mathematical horizon, and sets `blocked` when the measured horizon reaches the object's altitude. The 3D dome renders each object as a ring marker with a billboarded name; clear objects are sky blue, blocked objects amber and still visible. The 2D chart keeps its recommendation-only target layer.
+- **Measured silhouette:** `lib/skyHorizonSilhouette.ts#buildHorizonSilhouette` samples `estimateHorizonAltitude` every 1° plus every exact profile azimuth, including the 360° wrap vertex. It returns altitude, provenance (`measured`/`interpolated`/`bounded`/`constant`), and uncertainty only for exact measured directions. The renderer builds a dark filled surface from altitude 0 to each sample and a provenance-colored top edge: cyan measured, blue interpolated, violet wide-gap bound. Faint caps mark recorded uncertainty at measured directions only; interpolated spans are not given an invented interval. No tree or building geometry is generated.
+- **Scene contents:** a canvas-textured gradient dome (BackSide sphere, radius 100), a horizon `lineLoop` at radius 0.995R, tick marks every 15° (longer at cardinals), and billboarded N/E/S/W labels at 5° altitude. Stars are additive blended sprites at 0.96R sized and dimmed by magnitude, with constellation `lineSegments` at 0.955R. Catalog markers sit at 0.965R with labels at 0.94R. A camera sits at the origin, and its orientation is derived from yaw/pitch into a quaternion handed to a declarative `<perspectiveCamera>`; no Three object is mutated from React render code.
 - **Controls:** drag looks around (yaw clockwise from north, pitch above the horizon), with sensitivity scaled by FOV; two-pointer pinch and wheel change FOV (35–95°); **Face north** resets yaw/pitch to 0; **Zenith** sets pitch to 82°. There is deliberately **no automatic rotation**, and the scene uses `frameloop="demand"` so it renders only when the view changes.
-- **HUD:** current heading in degrees and compass point, pitch, FOV, observer coordinates, and the drag/pinch instructions are outside the WebGL canvas. The canvas height leaves room for the fixed mobile bottom navigation.
-- **Testing:** `lib/skyCoordinates.test.ts` covers cardinal unit vectors, zenith, radius scaling, alt/az round trips, pitch clamping, and compass labels. Browser checks cover WebGL context creation, drag heading changes, pitch, resets, mobile overflow, the no-WebGL fallback, and confirming the Three chunks are loaded only on `/sky/3d`. Emulated-iPhone runs at 390×844 and 320×568 with 4×/6× CPU throttling exercised touch drag, two-finger pinch, reset taps, and scroll containment: targets are 44 px, no horizontal overflow, and no long tasks occurred during interaction after settling. Initial renderer load was 4.4 s and 5.7 s respectively under those throttles. A physical iOS/Android GPU run is still outstanding.
+- **HUD:** heading, compass point, pitch, and FOV are overlaid at the canvas top-left. Reset controls and the 2D-chart link sit in the canvas footer over the ground, with extra mobile bottom padding so they clear the fixed navigation bar; observer coordinates, counts, the clear/blocked object legend, and the measured/interpolated/wide-gap silhouette legend are below the canvas. With no saved horizon, the page links to the horizon workflow.
+- **Testing:** `lib/skyCoordinates.test.ts` covers cardinal unit vectors, zenith, radius scaling, alt/az round trips, pitch clamping, compass labels, and camera screen handedness (east appears right of north; higher azimuth appears right of east). `lib/skyScene.test.ts` covers catalog validity, refracted positions, horizon filtering, constellation segments, target filtering, and invalid input. `lib/skyCatalogTargets.test.ts` covers math-horizon filtering, blocked-horizon marking, empty horizons, and position parity. `lib/skyHorizonSilhouette.test.ts` covers continuity, interpolation, wide-gap bounding, exact measured uncertainty, constant and empty profiles. Browser checks cover WebGL context creation, star/segment/object counts, blocked styling, silhouette rendering with a saved profile, drag heading changes, pitch, resets, mobile overflow, the no-WebGL fallback, and confirming the Three chunks are loaded only on `/sky/3d`. Emulated-iPhone runs at 390×844 and 320×568 with 4×/6× CPU throttling exercised touch drag, two-finger pinch, reset taps, and scroll containment: targets are 44 px, no horizontal overflow, and no long tasks occurred during interaction after settling. Initial renderer load remains the dominant cost (roughly 4–8 s under 4–6× CPU throttling with SwiftShader). A physical iOS/Android GPU run is still outstanding.
 - Mobile-first sizing (`min-h-11`/`min-h-12` touch targets, `sm:`/`md:` breakpoints, safe-area insets) is a deliberate requirement, as the scanner only makes sense on a phone.

@@ -6,7 +6,7 @@ import Sky3DLoader from "@/components/Sky3DLoader";
 export const metadata: Metadata = {
   title: "3D Sky · AstroLens",
   description:
-    "Explore an interactive 3D sky dome oriented to your observing location.",
+    "Explore an interactive 3D sky dome with catalog stars, constellation lines, observing targets, and your measured horizon oriented to your location.",
 };
 
 export default function Sky3DPage() {
@@ -32,9 +32,12 @@ export default function Sky3DPage() {
 
         <p className="max-w-2xl text-sm leading-relaxed text-gray-600 dark:text-gray-300 sm:text-base">
           A dome you can look around from your observing location, using the
-          local East–Up–North frame. This phase establishes the renderer,
-          cardinal directions, and camera controls; objects and your measured
-          horizon are added next.
+          local East–Up–South frame. Stars, constellation lines, and catalog
+          objects come from the same shared sky model as the 2D chart,
+          including atmospheric refraction. Objects hidden behind your
+          measured horizon are marked rather than dropped, and the measured
+          skyline is drawn as a continuous silhouette whose top edge shows
+          measured, interpolated, and wide-gap directions.
         </p>
       </header>
 

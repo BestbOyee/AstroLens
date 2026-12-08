@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as THREE from "three";
 
 import {
   MAX_VIEW_PITCH_DEGREES,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/skyCoordinates";
 
 describe("horizonToVector", () => {
-  it("places the cardinal horizon directions in the EUN frame", () => {
+  it("places the cardinal horizon directions in the right-handed EUS frame", () => {
     const north = horizonToVector(0, 0);
     const east = horizonToVector(0, 90);
     const south = horizonToVector(0, 180);
@@ -18,7 +19,7 @@ describe("horizonToVector", () => {
 
     expect(north.x).toBeCloseTo(0, 12);
     expect(north.y).toBeCloseTo(0, 12);
-    expect(north.z).toBeCloseTo(1, 12);
+    expect(north.z).toBeCloseTo(-1, 12);
 
     expect(east.x).toBeCloseTo(1, 12);
     expect(east.y).toBeCloseTo(0, 12);
@@ -26,7 +27,7 @@ describe("horizonToVector", () => {
 
     expect(south.x).toBeCloseTo(0, 12);
     expect(south.y).toBeCloseTo(0, 12);
-    expect(south.z).toBeCloseTo(-1, 12);
+    expect(south.z).toBeCloseTo(1, 12);
 
     expect(west.x).toBeCloseTo(-1, 12);
     expect(west.y).toBeCloseTo(0, 12);
@@ -45,11 +46,11 @@ describe("horizonToVector", () => {
     const point = horizonToVector(30, 0, 100);
 
     expect(point.y).toBeCloseTo(50, 10);
-    expect(point.z).toBeCloseTo(86.6025403784, 6);
+    expect(point.z).toBeCloseTo(-86.6025403784, 6);
   });
 
   it("wraps azimuths outside 0–360", () => {
-    expect(horizonToVector(0, 360).z).toBeCloseTo(1, 12);
+    expect(horizonToVector(0, 360).z).toBeCloseTo(-1, 12);
     expect(horizonToVector(0, -90).x).toBeCloseTo(-1, 12);
   });
 
@@ -108,6 +109,64 @@ describe("vectorToHorizon", () => {
 describe("viewDirection", () => {
   it("is the same transform as a horizontal position", () => {
     expect(viewDirection(52, 18)).toEqual(horizonToVector(18, 52));
+  });
+
+  it("projects east to the right when looking north", () => {
+    const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+    const direction = viewDirection(0, 0);
+    const matrix = new THREE.Matrix4().lookAt(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(direction.x, direction.y, direction.z),
+      new THREE.Vector3(0, 1, 0),
+    );
+
+    camera.quaternion.setFromRotationMatrix(matrix);
+    camera.updateMatrixWorld(true);
+
+    const eastPoint = horizonToVector(0, 90, 10);
+    const northPoint = horizonToVector(0, 0, 10);
+    const east = new THREE.Vector3(
+      eastPoint.x,
+      eastPoint.y,
+      eastPoint.z,
+    ).project(camera);
+    const north = new THREE.Vector3(
+      northPoint.x,
+      northPoint.y,
+      northPoint.z,
+    ).project(camera);
+
+    expect(east.x).toBeGreaterThan(0);
+    expect(Math.abs(north.x)).toBeLessThan(1e-9);
+  });
+
+  it("projects clockwise azimuths to the right when looking east", () => {
+    const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+    const direction = viewDirection(90, 0);
+    const matrix = new THREE.Matrix4().lookAt(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(direction.x, direction.y, direction.z),
+      new THREE.Vector3(0, 1, 0),
+    );
+
+    camera.quaternion.setFromRotationMatrix(matrix);
+    camera.updateMatrixWorld(true);
+
+    const rightPoint = horizonToVector(0, 120, 10);
+    const leftPoint = horizonToVector(0, 60, 10);
+    const right = new THREE.Vector3(
+      rightPoint.x,
+      rightPoint.y,
+      rightPoint.z,
+    ).project(camera);
+    const left = new THREE.Vector3(
+      leftPoint.x,
+      leftPoint.y,
+      leftPoint.z,
+    ).project(camera);
+
+    expect(right.x).toBeGreaterThan(0);
+    expect(left.x).toBeLessThan(0);
   });
 });
 

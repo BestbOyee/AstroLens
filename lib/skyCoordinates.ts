@@ -1,10 +1,14 @@
 /**
  * Conversion between AstroLens's horizontal astronomy coordinates and the
- * 3D sky scene's local East–Up–North frame.
+ * 3D sky scene's local East–Up–South frame.
  *
  * - +X points east.
  * - +Y points to the zenith.
- * - +Z points north.
+ * - −Z points north (+Z points south).
+ *
+ * Using south as +Z keeps the frame right-handed, so Three's camera and
+ * projection place east on the right when looking north. A Y-up frame with
+ * north as +Z is left-handed and renders the sky mirrored east–west.
  *
  * Azimuth is clockwise from north (0° = N, 90° = E, 180° = S, 270° = W) and
  * altitude is degrees above the mathematical horizon. The rendering radius is
@@ -48,11 +52,11 @@ export function compassLabel(azimuth: number): string {
 }
 
 /**
- * Converts a horizontal position into a point in the East–Up–North frame.
+ * Converts a horizontal position into a point in the East–Up–South frame.
  *
  * x = r·cos(alt)·sin(az)
  * y = r·sin(alt)
- * z = r·cos(alt)·cos(az)
+ * z = −r·cos(alt)·cos(az)
  */
 export function horizonToVector(
   altitude: number,
@@ -78,7 +82,7 @@ export function horizonToVector(
   return {
     x: horizontal * Math.sin(az),
     y: radius * Math.sin(alt),
-    z: horizontal * Math.cos(az),
+    z: -horizontal * Math.cos(az),
   };
 }
 
@@ -104,7 +108,7 @@ export function vectorToHorizon(vector: SkyVector): HorizontalPosition {
   return {
     altitude: (Math.atan2(vector.y, horizontal) * 180) / Math.PI,
     azimuth: normalizeAzimuth(
-      (Math.atan2(vector.x, vector.z) * 180) / Math.PI,
+      (Math.atan2(vector.x, -vector.z) * 180) / Math.PI,
     ),
   };
 }

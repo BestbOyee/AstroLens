@@ -3,14 +3,10 @@
 
 import { useMemo, useState } from "react";
 
-export type SkyMapTarget = {
-  id: string;
-  name: string;
-  type: string;
-  altitude: number;
-  azimuth: number;
-  score: number;
-};
+import { CATALOG_STARS, CONSTELLATIONS } from "@/data/stars";
+import { buildSkyScene, type SkyTarget } from "@/lib/skyScene";
+
+export type SkyMapTarget = SkyTarget;
 
 type SkyMapProps = {
   targets: SkyMapTarget[];
@@ -21,114 +17,9 @@ type SkyMapProps = {
   date: Date;
 };
 
-type Star = {
-  name: string;
-  ra: number; // Right ascension in hours
-  dec: number; // Declination in degrees
-  magnitude: number;
-};
-
 const SIZE = 600;
 const CENTER = SIZE / 2;
 const RADIUS = 250;
-
-// Approximate J2000 catalog coordinates and visual magnitudes.
-// RA is in hours; declination is in degrees.
-const STARS: Star[] = [
-  { name: "Polaris", ra: 2.5303, dec: 89.2641, magnitude: 1.98 },
-  { name: "Dubhe", ra: 11.0621, dec: 61.751, magnitude: 1.79 },
-  { name: "Merak", ra: 11.0307, dec: 56.3824, magnitude: 2.37 },
-  { name: "Phecda", ra: 11.8972, dec: 53.6948, magnitude: 2.44 },
-  { name: "Megrez", ra: 12.2571, dec: 57.0326, magnitude: 3.31 },
-  { name: "Alioth", ra: 12.9005, dec: 55.9598, magnitude: 1.77 },
-  { name: "Mizar", ra: 13.3987, dec: 54.9254, magnitude: 2.23 },
-  { name: "Alkaid", ra: 13.7923, dec: 49.3133, magnitude: 1.86 },
-  { name: "Vega", ra: 18.6156, dec: 38.7837, magnitude: 0.03 },
-  { name: "Deneb", ra: 20.6905, dec: 45.2803, magnitude: 1.25 },
-  { name: "Albireo", ra: 19.512, dec: 27.9597, magnitude: 3.1 },
-  { name: "Altair", ra: 19.8464, dec: 8.8683, magnitude: 0.77 },
-  { name: "Caph", ra: 0.1529, dec: 59.1498, magnitude: 2.27 },
-  { name: "Schedar", ra: 0.6751, dec: 56.5373, magnitude: 2.24 },
-  { name: "Navi", ra: 0.9451, dec: 60.7167, magnitude: 2.47 },
-  { name: "Ruchbah", ra: 1.4303, dec: 60.2353, magnitude: 2.68 },
-  { name: "Segin", ra: 1.9066, dec: 63.67, magnitude: 3.37 },
-  { name: "Betelgeuse", ra: 5.9195, dec: 7.4071, magnitude: 0.5 },
-  { name: "Bellatrix", ra: 5.4189, dec: 6.3497, magnitude: 1.64 },
-  { name: "Alnitak", ra: 5.6793, dec: -1.9426, magnitude: 1.77 },
-  { name: "Alnilam", ra: 5.6036, dec: -1.2019, magnitude: 1.69 },
-  { name: "Mintaka", ra: 5.5334, dec: -0.2991, magnitude: 2.23 },
-  { name: "Rigel", ra: 5.2423, dec: -8.2016, magnitude: 0.13 },
-  { name: "Saiph", ra: 5.7959, dec: -9.6696, magnitude: 2.07 },
-];
-
-const CONSTELLATIONS: {
-  name: string;
-  stars: string[];
-}[] = [
-  {
-    name: "Ursa Major",
-    stars: [
-      "Dubhe", "Merak", "Phecda", "Megrez",
-      "Alioth", "Mizar", "Alkaid",
-    ],
-  },
-  {
-    name: "Cassiopeia",
-    stars: ["Caph", "Schedar", "Navi", "Ruchbah", "Segin"],
-  },
-  {
-    name: "Orion",
-    stars: ["Betelgeuse", "Bellatrix", "Mintaka", "Alnilam",
-      "Alnitak", "Saiph", "Rigel", "Mintaka"],
-  },
-  {
-    name: "Summer Triangle",
-    stars: ["Vega", "Deneb", "Altair", "Vega"],
-  },
-];
-
-function starHorizontalPosition(
-  star: Star,
-  latitude: number,
-  longitude: number,
-  date: Date
-) {
-  const jd = date.getTime() / 86400000 + 2440587.5;
-  const t = (jd - 2451545.0) / 36525;
-
-  const gmst =
-    280.46061837 +
-    360.98564736629 * (jd - 2451545.0) +
-    0.000387933 * t * t -
-    (t * t * t) / 38710000;
-
-  const lst = ((gmst + longitude) % 360 + 360) % 360;
-  const hourAngle =
-    (((lst - star.ra * 15 + 540) % 360) - 180) *
-    (Math.PI / 180);
-
-  const dec = (star.dec * Math.PI) / 180;
-  const lat = (latitude * Math.PI) / 180;
-
-  const sinAltitude =
-    Math.sin(lat) * Math.sin(dec) +
-    Math.cos(lat) * Math.cos(dec) * Math.cos(hourAngle);
-
-  const altitude = Math.asin(
-    Math.max(-1, Math.min(1, sinAltitude))
-  );
-
-  const azimuth = Math.atan2(
-    -Math.sin(hourAngle) * Math.cos(dec),
-    Math.sin(dec) * Math.cos(lat) -
-      Math.cos(dec) * Math.sin(lat) * Math.cos(hourAngle)
-  );
-
-  return {
-    altitude: (altitude * 180) / Math.PI,
-    azimuth: ((azimuth * 180) / Math.PI + 360) % 360,
-  };
-}
 
 function project(altitude: number, azimuth: number) {
   // Azimuthal equidistant projection, centered on the zenith.
@@ -150,25 +41,19 @@ export default function SkyMap({
   const [showConstellations, setShowConstellations] = useState(true);
   const [showStarNames, setShowStarNames] = useState(true);
 
-  const stars = useMemo(() => {
-    return STARS.map((star) => ({
-      ...star,
-      ...starHorizontalPosition(star, location.latitude, location.longitude, date),
-    })).filter((star) => star.altitude > 0);
-  }, [location.latitude, location.longitude, date]);
-
-  const starByName = useMemo(
-    () => new Map(stars.map((star) => [star.name, star])),
-    [stars]
+  const scene = useMemo(
+    () =>
+      buildSkyScene({
+        location,
+        date,
+        targets,
+        stars: CATALOG_STARS,
+        constellations: CONSTELLATIONS,
+      }),
+    [location, date, targets]
   );
 
-  const visibleTargets = targets.filter(
-    (target) =>
-      Number.isFinite(target.altitude) &&
-      Number.isFinite(target.azimuth) &&
-      target.altitude > 0 &&
-      target.altitude <= 90
-  );
+  const { stars, constellationSegments, targets: visibleTargets } = scene;
 
   const selected = visibleTargets.find(
     (target) => target.id === selectedId
@@ -313,32 +198,23 @@ export default function SkyMap({
 
             {/* Constellation connections follow the catalog stars */}
             {showConstellations &&
-              CONSTELLATIONS.map((constellation) => (
-                <g key={constellation.name}>
-                  {constellation.stars.slice(0, -1).map((name, i) => {
-                    const a = starByName.get(name);
-                    const b = starByName.get(constellation.stars[i + 1]);
+              constellationSegments.map((segment) => {
+                const p1 = project(segment.from.altitude, segment.from.azimuth);
+                const p2 = project(segment.to.altitude, segment.to.azimuth);
 
-                    if (!a || !b) return null;
-
-                    const p1 = project(a.altitude, a.azimuth);
-                    const p2 = project(b.altitude, b.azimuth);
-
-                    return (
-                      <line
-                        key={`${name}-${constellation.stars[i + 1]}`}
-                        x1={p1.x}
-                        y1={p1.y}
-                        x2={p2.x}
-                        y2={p2.y}
-                        stroke="#6d91c4"
-                        strokeWidth="1.1"
-                        opacity="0.55"
-                      />
-                    );
-                  })}
-                </g>
-              ))}
+                return (
+                  <line
+                    key={`${segment.constellation}-${segment.from.name}-${segment.to.name}`}
+                    x1={p1.x}
+                    y1={p1.y}
+                    x2={p2.x}
+                    y2={p2.y}
+                    stroke="#6d91c4"
+                    strokeWidth="1.1"
+                    opacity="0.55"
+                  />
+                );
+              })}
 
             {/* Recommended targets are highlighted separately */}
             {visibleTargets.map((target) => {
@@ -477,7 +353,9 @@ export default function SkyMap({
               <div>
                 <p className="text-xs text-slate-500">Score</p>
                 <p className="mt-1 font-medium text-sky-400">
-                  {Math.round(selected.score)}/100
+                  {selected.score === undefined
+                    ? "—"
+                    : `${Math.round(selected.score)}/100`}
                 </p>
               </div>
             </div>

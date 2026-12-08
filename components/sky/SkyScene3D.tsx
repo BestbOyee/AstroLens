@@ -8,8 +8,40 @@ import {
   horizonToVector,
   viewDirection,
 } from "@/lib/skyCoordinates";
+import type { SkyConstellationSegment, SkyStar, SkyTarget } from "@/lib/skyScene";
+import type {
+  HorizonSilhouette,
+  HorizonSilhouetteSample,
+} from "@/lib/skyHorizonSilhouette";
 
 export const SKY_DOME_RADIUS = 100;
+
+const STAR_RADIUS = SKY_DOME_RADIUS * 0.96;
+const CONSTELLATION_RADIUS = SKY_DOME_RADIUS * 0.955;
+const TARGET_RADIUS = SKY_DOME_RADIUS * 0.965;
+const TARGET_LABEL_RADIUS = SKY_DOME_RADIUS * 0.94;
+const HORIZON_SILHOUETTE_RADIUS = SKY_DOME_RADIUS * 0.99;
+const HORIZON_EDGE_RADIUS = SKY_DOME_RADIUS * 0.991;
+
+const HORIZON_SOURCE_COLORS: Record<
+  HorizonSilhouetteSample["source"],
+  string
+> = {
+  measured: "#22d3ee",
+  interpolated: "#38bdf8",
+  bounded: "#a78bfa",
+  constant: "#38bdf8",
+  none: "#475569",
+};
+const REFERENCE_FOV = 75;
+
+/** Keeps point symbols and labels a stable screen size as the FOV changes. */
+function fovScale(fov: number): number {
+  return (
+    Math.tan((fov * Math.PI) / 360) /
+    Math.tan((REFERENCE_FOV * Math.PI) / 360)
+  );
+}
 
 const CARDINALS = [
   { azimuth: 0, label: "N", color: "#7dd3fc" },
@@ -18,10 +50,17 @@ const CARDINALS = [
   { azimuth: 270, label: "W", color: "#cbd5e1" },
 ];
 
-interface SkyScene3DProps {
+interface CameraOrientationProps {
   yaw: number;
   pitch: number;
   fov: number;
+}
+
+interface SkyScene3DProps extends CameraOrientationProps {
+  stars: SkyStar[];
+  constellationSegments: SkyConstellationSegment[];
+  targets: SkyTarget[];
+  horizonSilhouette: HorizonSilhouette;
 }
 
 function createDomeTexture(): THREE.CanvasTexture {
@@ -88,11 +127,17 @@ function HorizonRing() {
   }, []);
 
   return (
-    <lineLoop renderOrder={1}>
+    <lineLoop renderOrder={3}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <lineBasicMaterial color="#6b8bb0" transparent opacity={0.75} />
+      <lineBasicMaterial
+        color="#6b8bb0"
+        transparent
+        opacity={0.75}
+        depthTest={false}
+        depthWrite={false}
+      />
     </lineLoop>
   );
 }
@@ -122,12 +167,430 @@ function HorizonTicks() {
   }, []);
 
   return (
-    <lineSegments>
+    <lineSegments renderOrder={3}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <lineBasicMaterial color="#48627f" transparent opacity={0.55} />
+      <lineBasicMaterial
+        color="#48627f"
+        transparent
+        opacity={0.55}
+        depthTest={false}
+        depthWrite={false}
+      />
     </lineSegments>
+  );
+}
+
+function HorizonSilhouetteMesh({
+  silhouette,
+}: {
+  silhouette: HorizonSilhouette;
+}) {
+  const fillPositions = useMemo(() => {
+    const points: number[] = [];
+    const { samples } = silhouette;
+
+    for (let index = 0; index < samples.length - 1; index++) {
+      const current = samples[index];
+      const next = samples[index + 1];
+      const currentBottom = horizonToVector(
+        0,
+        current.azimuth,
+        HORIZON_SILHOUETTE_RADIUS,
+      );
+      const currentTop = horizonToVector(
+        current.altitude,
+        current.azimuth,
+        HORIZON_SILHOUETTE_RADIUS,
+      );
+      const nextBottom = horizonToVector(
+        0,
+        next.azimuth,
+        HORIZON_SILHOUETTE_RADIUS,
+      );
+      const nextTop = horizonToVector(
+        next.altitude,
+        next.azimuth,
+        HORIZON_SILHOUETTE_RADIUS,
+      );
+
+      points.push(
+        currentBottom.x,
+        currentBottom.y,
+        currentBottom.z,
+        currentTop.x,
+        currentTop.y,
+        currentTop.z,
+        nextTop.x,
+        nextTop.y,
+        nextTop.z,
+        currentBottom.x,
+        currentBottom.y,
+        currentBottom.z,
+        nextTop.x,
+        nextTop.y,
+        nextTop.z,
+        nextBottom.x,
+        nextBottom.y,
+        nextBottom.z,
+      );
+    }
+
+    return new Float32Array(points);
+  }, [silhouette]);
+
+  const edgePositions = useMemo(() => {
+    const segments = Math.max(silhouette.samples.length - 1, 0);
+    const points = new Float32Array(segments * 6);
+    const colors = new Float32Array(segments * 6);
+
+    for (let index = 0; index < segments; index++) {
+      const pair = [silhouette.samples[index], silhouette.samples[index + 1]];
+      const offset = index * 6;
+
+      pair.forEach((sample, vertex) => {
+        const point = horizonToVector(
+          sample.altitude,
+          sample.azimuth,
+          HORIZON_EDGE_RADIUS,
+        );
+        const color = new THREE.Color(
+          HORIZON_SOURCE_COLORS[sample.source],
+        );
+
+        points[offset + vertex * 3] = point.x;
+        points[offset + vertex * 3 + 1] = point.y;
+        points[offset + vertex * 3 + 2] = point.z;
+        color.toArray(colors, offset + vertex * 3);
+      });
+    }
+
+    return { points, colors };
+  }, [silhouette]);
+
+  const uncertaintyPositions = useMemo(() => {
+    const points = new Float32Array(
+      silhouette.uncertaintyMarkers.length * 6,
+    );
+
+    silhouette.uncertaintyMarkers.forEach((marker, index) => {
+      const bottom = horizonToVector(
+        marker.altitude,
+        marker.azimuth,
+        HORIZON_EDGE_RADIUS,
+      );
+      const top = horizonToVector(
+        Math.min(90, marker.altitude + marker.uncertaintyDegrees),
+        marker.azimuth,
+        HORIZON_EDGE_RADIUS,
+      );
+      const offset = index * 6;
+
+      points[offset] = bottom.x;
+      points[offset + 1] = bottom.y;
+      points[offset + 2] = bottom.z;
+      points[offset + 3] = top.x;
+      points[offset + 4] = top.y;
+      points[offset + 5] = top.z;
+    });
+
+    return points;
+  }, [silhouette]);
+
+  if (!silhouette.hasSilhouette) return null;
+
+  return (
+    <>
+      <mesh renderOrder={2}>
+        <bufferGeometry>
+          <bufferAttribute
+            attach="attributes-position"
+            args={[fillPositions, 3]}
+          />
+        </bufferGeometry>
+        <meshBasicMaterial
+          color="#081522"
+          side={THREE.DoubleSide}
+          transparent
+          opacity={0.97}
+          depthTest={false}
+          depthWrite={false}
+        />
+      </mesh>
+
+      <lineSegments renderOrder={3}>
+        <bufferGeometry>
+          <bufferAttribute
+            attach="attributes-position"
+            args={[edgePositions.points, 3]}
+          />
+          <bufferAttribute
+            attach="attributes-color"
+            args={[edgePositions.colors, 3]}
+          />
+        </bufferGeometry>
+        <lineBasicMaterial
+          vertexColors
+          transparent
+          opacity={0.9}
+          depthTest={false}
+          depthWrite={false}
+        />
+      </lineSegments>
+
+      {silhouette.uncertaintyMarkers.length > 0 && (
+        <lineSegments renderOrder={4}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[uncertaintyPositions, 3]}
+            />
+          </bufferGeometry>
+          <lineBasicMaterial
+            color="#cbd5e1"
+            transparent
+            opacity={0.45}
+            depthTest={false}
+            depthWrite={false}
+          />
+        </lineSegments>
+      )}
+    </>
+  );
+}
+
+function createStarTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+
+  const context = canvas.getContext("2d")!;
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+
+  gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+  gradient.addColorStop(0.22, "rgba(255, 255, 255, 0.98)");
+  gradient.addColorStop(0.45, "rgba(219, 234, 254, 0.35)");
+  gradient.addColorStop(1, "rgba(219, 234, 254, 0)");
+
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  return texture;
+}
+
+/**
+ * Stars arrive as horizontal positions from the shared scene model. Only the
+ * EUS conversion happens here; the renderer never calculates star positions.
+ */
+function StarField({ stars, fov }: { stars: SkyStar[]; fov: number }) {
+  const texture = useMemo(() => createStarTexture(), []);
+  const scale = fovScale(fov);
+
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  return (
+    <>
+      {stars.map((star) => {
+        const position = horizonToVector(
+          star.altitude,
+          star.azimuth,
+          STAR_RADIUS,
+        );
+        const size =
+          Math.max(1, 2.8 - star.magnitude * 0.4) * scale;
+
+        return (
+          <sprite
+            key={star.name}
+            position={[position.x, position.y, position.z]}
+            scale={[size, size, 1]}
+            renderOrder={1}
+          >
+            <spriteMaterial
+              map={texture}
+              color={star.magnitude < 1.2 ? "#ffffff" : "#bfdbfe"}
+              transparent
+              opacity={star.magnitude > 3 ? 0.7 : 0.95}
+              depthTest={false}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </sprite>
+        );
+      })}
+    </>
+  );
+}
+
+function ConstellationLines({
+  segments,
+}: {
+  segments: SkyConstellationSegment[];
+}) {
+  const positions = useMemo(() => {
+    const points = new Float32Array(segments.length * 6);
+
+    segments.forEach((segment, index) => {
+      const from = horizonToVector(
+        segment.from.altitude,
+        segment.from.azimuth,
+        CONSTELLATION_RADIUS,
+      );
+      const to = horizonToVector(
+        segment.to.altitude,
+        segment.to.azimuth,
+        CONSTELLATION_RADIUS,
+      );
+      const offset = index * 6;
+
+      points[offset] = from.x;
+      points[offset + 1] = from.y;
+      points[offset + 2] = from.z;
+      points[offset + 3] = to.x;
+      points[offset + 4] = to.y;
+      points[offset + 5] = to.z;
+    });
+
+    return points;
+  }, [segments]);
+
+  if (segments.length === 0) return null;
+
+  return (
+    <lineSegments renderOrder={0}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial
+        color="#6d91c4"
+        transparent
+        opacity={0.5}
+        depthTest={false}
+        depthWrite={false}
+      />
+    </lineSegments>
+  );
+}
+
+const targetLabelTextures = new Map<string, THREE.CanvasTexture>();
+
+function getTargetLabelTexture(name: string): THREE.CanvasTexture {
+  const cached = targetLabelTextures.get(name);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const context = canvas.getContext("2d")!;
+  context.font = "600 44px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.strokeStyle = "rgba(2, 6, 23, 0.92)";
+  context.lineWidth = 6;
+  context.strokeText(name, 256, 66);
+  context.fillStyle = "#ffffff";
+  context.fillText(name, 256, 66);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  targetLabelTextures.set(name, texture);
+
+  return texture;
+}
+
+function createTargetMarkerTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+
+  const context = canvas.getContext("2d")!;
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.arc(32, 32, 18, 0, Math.PI * 2);
+  context.stroke();
+
+  context.fillStyle = "#ffffff";
+  context.beginPath();
+  context.arc(32, 32, 3, 0, Math.PI * 2);
+  context.fill();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  return texture;
+}
+
+/**
+ * Catalog objects above the mathematical horizon. Blocked objects stay
+ * visible and turn amber instead of being removed. Labels sit slightly above
+ * the marker so they do not cover it.
+ */
+function TargetField({ targets, fov }: { targets: SkyTarget[]; fov: number }) {
+  const markerTexture = useMemo(() => createTargetMarkerTexture(), []);
+  const scale = fovScale(fov);
+  const markerSize = 3.4 * scale;
+  const labelWidth = 30 * scale;
+
+  useEffect(() => () => markerTexture.dispose(), [markerTexture]);
+
+  return (
+    <>
+      {targets.map((target) => {
+        const marker = horizonToVector(
+          target.altitude,
+          target.azimuth,
+          TARGET_RADIUS,
+        );
+        const label = horizonToVector(
+          Math.min(90, target.altitude + 3.5),
+          target.azimuth,
+          TARGET_LABEL_RADIUS,
+        );
+        const color = target.blocked ? "#fde68a" : "#7dd3fc";
+
+        return (
+          <group key={target.id}>
+            <sprite
+              position={[marker.x, marker.y, marker.z]}
+              scale={[markerSize, markerSize, 1]}
+              renderOrder={4}
+            >
+              <spriteMaterial
+                map={markerTexture}
+                color={color}
+                transparent
+                opacity={target.blocked ? 0.85 : 0.95}
+                depthTest={false}
+                depthWrite={false}
+              />
+            </sprite>
+            <sprite
+              position={[label.x, label.y, label.z]}
+              scale={[labelWidth, labelWidth / 4, 1]}
+              renderOrder={5}
+            >
+              <spriteMaterial
+                map={getTargetLabelTexture(target.name)}
+                color={color}
+                transparent
+                opacity={0.95}
+                depthTest={false}
+                depthWrite={false}
+              />
+            </sprite>
+          </group>
+        );
+      })}
+    </>
   );
 }
 
@@ -150,7 +613,8 @@ function createLabelTexture(text: string, color: string): THREE.CanvasTexture {
   return texture;
 }
 
-function CardinalLabels() {
+function CardinalLabels({ fov }: { fov: number }) {
+  const labelScale = 7 * fovScale(fov);
   const labels = useMemo(
     () =>
       CARDINALS.map((cardinal) => ({
@@ -176,8 +640,8 @@ function CardinalLabels() {
         <sprite
           key={label.label}
           position={[label.position.x, label.position.y, label.position.z]}
-          scale={[7, 7, 1]}
-          renderOrder={2}
+          scale={[labelScale, labelScale, 1]}
+          renderOrder={6}
         >
           <spriteMaterial
             map={label.texture}
@@ -196,7 +660,7 @@ function CardinalLabels() {
  * rotation matrix for the camera's −Z axis and handed to the camera. Nothing
  * mutates the Three camera object from React code.
  */
-function CameraOrientation({ yaw, pitch, fov }: SkyScene3DProps) {
+function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null);
   const activeCamera = useThree((state) => state.camera);
   const set = useThree((state) => state.set);
@@ -244,17 +708,29 @@ function CameraOrientation({ yaw, pitch, fov }: SkyScene3DProps) {
 
 /**
  * Scene contents only. The camera sits at the observer's position and looks
- * outward; positions are astronomy altitude/azimuth converted to EUN, never
+ * outward; positions are astronomy altitude/azimuth converted to EUS, never
  * calculated here.
  */
-export default function SkyScene3D({ yaw, pitch, fov }: SkyScene3DProps) {
+export default function SkyScene3D({
+  yaw,
+  pitch,
+  fov,
+  stars,
+  constellationSegments,
+  targets,
+  horizonSilhouette,
+}: SkyScene3DProps) {
   return (
     <>
       <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} />
       <SkyDome />
+      <ConstellationLines segments={constellationSegments} />
+      <StarField stars={stars} fov={fov} />
+      <HorizonSilhouetteMesh silhouette={horizonSilhouette} />
+      <TargetField targets={targets} fov={fov} />
       <HorizonRing />
       <HorizonTicks />
-      <CardinalLabels />
+      <CardinalLabels fov={fov} />
     </>
   );
 }
