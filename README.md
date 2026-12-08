@@ -27,13 +27,15 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 ## Features
 
 - **Ranked recommendations** (`/sky`) with a sky chart, weather adjustment, and per-object reasons.
+- **3D sky dome** (`/sky/3d`): a lazy-loaded WebGL view in the local East–Up–North frame, with drag-to-look, pinch/scroll zoom, cardinal markers, and explicit north/zenith resets — no auto-rotation. Stars and the measured horizon arrive in later phases.
 - **Observer profile** (`/recommendations`): location, Bortle class, generated weather, saved observing sites.
-- **24-sector horizon scan**: guided camera sweep with live compass, automatic capture, and background analysis.
+- **24-sector horizon scan**: guided camera sweep with live compass, automatic capture, and background analysis; individual directions can be rescanned when the surroundings change.
 - **SegFormer sky segmentation** in the browser, fused with a colour heuristic; agreement raises confidence, and a failed detection is never treated as open sky.
 - **Camera calibration** for real altitudes: three daylight horizon references give a vertical FOV and pitch offset, so a detected skyline row becomes a physical angle with an uncertainty.
 - **Capture quality scoring** (heading stability, orientation, exposure, sharpness, detection) that flags weak captures without blocking the sweep.
 - **Review before saving**: every direction is checked for failed, uncertain, low-quality, uncalibrated, or unconfirmed open-sky results; nothing reaches your horizon profile until you save it.
-- **Manual horizon editing** for eight directions, plus telescope comparison pages.
+- **Measurement provenance**: each saved direction keeps its method (scan or manual), capture time, quality, and estimated uncertainty; a rescan shows the previous value and flags a change larger than the combined uncertainty, while directions you did not rescan are preserved.
+- **Manual horizon editing** for eight directions that keeps every other stored measurement intact, plus telescope comparison pages.
 
 ## Routes
 
@@ -41,6 +43,7 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 | --- | --- |
 | `/` | Landing page |
 | `/sky` | Ranked recommendations and sky chart |
+| `/sky/3d` | Interactive 3D dome with cardinal directions (falls back to the 2D chart without WebGL) |
 | `/recommendations` | Observing profile, weather, horizon scanner and review, manual horizon, saved sites |
 | `/telescopes` | Telescope configurations with detail and comparison |
 | `/objects/[id]` | Object detail (statically generated for every catalog entry) |
@@ -57,6 +60,7 @@ The dataset lives at `public/test-images/accuracy-dataset.json` and currently sh
 ## How it is put together
 
 - **Next.js 16** App Router + Turbopack, **React 19**, TypeScript strict, **Tailwind CSS v4**.
+- `three` + React Three Fiber for `/sky/3d`, dynamically imported only after a WebGL check so the 2D routes never ship the renderer.
 - `astronomy-engine` for real sky geometry, `@huggingface/transformers` for SegFormer segmentation (ONNX WASM through ORT's proxy worker, so inference stays off the UI thread), Open-Meteo for weather.
 - State is shared through `context/ObservatoryContext.tsx` and persisted to `localStorage`; horizon scans, calibration, and settings never leave the device.
 
@@ -64,4 +68,4 @@ The dataset lives at `public/test-images/accuracy-dataset.json` and currently sh
 
 ## Tests
 
-Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, detection fusion, capture quality, calibration, scanning guidance, review rules, and the accuracy metrics. UI behaviour is verified through pure helpers and dedicated browser routes; there is no DOM test environment.
+Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, and the 3D coordinate transform (203 tests). UI behaviour is verified through pure helpers and dedicated browser routes; there is no DOM test environment.

@@ -3,12 +3,19 @@
 import { useMemo, useState } from "react";
 
 import type { HorizonScanFrame } from "@/components/HorizonScanner";
+import type { HorizonPoint } from "@/types/astronomy";
+import { formatMeasurementSource } from "@/lib/horizonMeasurements";
+import {
+  compareHorizonMeasurement,
+  findComparableMeasurement,
+} from "@/lib/horizonRescan";
 import {
   applyCalibratedSuggestions,
   applyOpenSkySuggestions,
   buildReviewMeasurements,
   buildReviewStates,
   filterReviewStates,
+  reviewMeasurementUncertaintyDegrees,
   sortReviewStates,
   summarizeReview,
   type ReviewFilter,
@@ -23,6 +30,8 @@ interface HorizonScanReviewProps {
   frames: HorizonScanFrame[];
   onSave: (measurements: ReviewedHorizonMeasurement[]) => void;
   onDiscard?: () => void;
+  /** Stored measurements, shown as the previous value for each direction. */
+  previous?: readonly HorizonPoint[];
 }
 
 function normalizeAzimuth(value: number): number {
@@ -116,6 +125,7 @@ export default function HorizonScanReview({
   frames,
   onSave,
   onDiscard,
+  previous = [],
 }: HorizonScanReviewProps) {
   const [altitudes, setAltitudes] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<ReviewFilter>("all");
@@ -205,7 +215,9 @@ export default function HorizonScanReview({
           Flagged directions are reviewed first. Accept a calibrated estimate,
           confirm open sky as 0°, enter a measured altitude, or leave a
           direction blank to exclude it. Nothing is added to your horizon
-          profile until you save below.
+          profile until you save below. A direction that already has a stored
+          measurement shows the previous value, and a difference larger than
+          the combined uncertainty is flagged as a possible change.
         </p>
       </div>
 
@@ -324,6 +336,22 @@ export default function HorizonScanReview({
             const analysis = frame.obstruction;
             const value = altitudes[frame.capturedAt] ?? "";
             const calibrated = frame.calibratedAltitude;
+            const previousPoint = findComparableMeasurement(
+              frame.azimuth,
+              previous,
+            );
+            const nextAltitude =
+              state.decision.kind === "measurement"
+                ? state.decision.altitude
+                : null;
+            const change =
+              previousPoint && nextAltitude !== null
+                ? compareHorizonMeasurement(previousPoint, {
+                    altitude: nextAltitude,
+                    uncertaintyDegrees:
+                      reviewMeasurementUncertaintyDegrees(frame),
+                  })
+                : null;
 
             return (
               <article
@@ -372,6 +400,51 @@ export default function HorizonScanReview({
                             : "Skipped"}
                     </span>
                   </div>
+
+                  {previousPoint && (
+                    <div className="rounded-lg border border-gray-200 p-2 text-xs dark:border-gray-800">
+                      <p>
+                        Previous measurement:{" "}
+                        <span className="font-semibold tabular-nums">
+                          {previousPoint.altitude.toFixed(1)}°
+                        </span>
+                      </p>
+                      <p className="mt-1 text-gray-500">
+                        {previousPoint.measurement
+                          ? formatMeasurementSource(previousPoint.measurement)
+                          : "Stored without provenance"}
+                        {previousPoint.measurement?.reviewed === false
+                          ? " · not reviewed"
+                          : ""}
+                      </p>
+
+                      {change?.changed && change.deltaDegrees !== null && (
+                        <p className="mt-1 font-medium text-amber-700 dark:text-amber-300">
+                          Changed by{" "}
+                          {change.deltaDegrees > 0 ? "+" : ""}
+                          {change.deltaDegrees.toFixed(1)}° since this
+                          measurement (threshold ±
+                          {change.thresholdDegrees.toFixed(1)}°). Accept it
+                          only if the environment really changed.
+                        </p>
+                      )}
+
+                      {change && !change.changed && (
+                        <p className="mt-1 text-gray-500">
+                          Difference is within the ±
+                          {change.thresholdDegrees.toFixed(1)}° change
+                          threshold; not flagged.
+                        </p>
+                      )}
+
+                      {nextAltitude === null && (
+                        <p className="mt-1 text-gray-500">
+                          Leave this direction blank to keep the previous
+                          measurement unchanged.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {analysis?.outcome === "open-sky" ? (
                     <div className="rounded-lg border border-green-300 p-2 dark:border-green-900">

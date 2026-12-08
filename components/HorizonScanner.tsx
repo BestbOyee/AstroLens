@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -67,6 +68,11 @@ interface HorizonScannerProps {
   onScanComplete: (frames: HorizonScanFrame[]) => void;
   onCancel?: () => void;
   calibration?: CameraCalibration | null;
+  /**
+   * Restricts the sweep to these 0-based 15° sectors for an incremental
+   * rescan. When omitted, all 24 sectors are required as before.
+   */
+  targetSectors?: readonly number[] | null;
 }
 
 interface AnalysisTask {
@@ -79,6 +85,7 @@ interface AnalysisTask {
 
 const SECTOR_COUNT = 24;
 const SECTOR_SIZE = 360 / SECTOR_COUNT;
+const ALL_SECTORS = Array.from({ length: SECTOR_COUNT }, (_, sector) => sector);
 const IMAGE_WIDTH = 640;
 const IMAGE_HEIGHT = 360;
 const ANALYSIS_WIDTH = 240;
@@ -676,6 +683,7 @@ export default function HorizonScanner({
   onScanComplete,
   onCancel,
   calibration = null,
+  targetSectors = null,
 }: HorizonScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -717,6 +725,30 @@ export default function HorizonScanner({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState(
     "Allow camera and motion access to begin.",
+  );
+
+  // A targeted rescan only requires, guides toward, and accepts captures in
+  // the selected sectors. Everything else keeps its stored measurements.
+  const requiredSectors = useMemo<readonly number[] | null>(() => {
+    if (!targetSectors || targetSectors.length === 0) return null;
+
+    return Array.from(
+      new Set(
+        targetSectors.filter(
+          (sector) =>
+            Number.isInteger(sector) &&
+            sector >= 0 &&
+            sector < SECTOR_COUNT,
+        ),
+      ),
+    ).sort((a, b) => a - b);
+  }, [targetSectors]);
+
+  const rescanMode = requiredSectors !== null;
+  const requiredSectorList = requiredSectors ?? ALL_SECTORS;
+  const requiredSectorSet = useMemo(
+    () => new Set(requiredSectorList),
+    [requiredSectorList],
   );
 
   useEffect(() => {
@@ -963,6 +995,15 @@ export default function HorizonScanner({
       return;
     }
 
+    const sector = getSector(orientation.azimuth);
+
+    if (!requiredSectorSet.has(sector)) {
+      setMessage(
+        `Sector ${sector + 1} is not part of this rescan. Rotate to one of the selected directions before capturing.`,
+      );
+      return;
+    }
+
     captureInProgressRef.current = true;
 
     try {
@@ -997,7 +1038,6 @@ export default function HorizonScanner({
       );
 
       const imageDataUrl = canvas.toDataURL("image/jpeg", 0.7);
-      const sector = getSector(orientation.azimuth);
       const capturedAt = new Date();
       const conditions: CaptureConditions = {
         image: measureCapturedImage(canvas),
@@ -1042,7 +1082,7 @@ export default function HorizonScanner({
       );
 
       setMessage(
-        `Captured sector ${sector + 1}/24 (${Math.round(
+        `Captured sector ${sector + 1} (${Math.round(
           orientation.azimuth,
         )}°, ${getDirection(orientation.azimuth)}). Image analysis is running in the background; you can continue scanning.`,
       );
@@ -1054,7 +1094,7 @@ export default function HorizonScanner({
       // The lock protects only the quick camera-to-image copy, not AI analysis.
       captureInProgressRef.current = false;
     }
-  }, [processAnalysisQueue, calibration]);
+  }, [processAnalysisQueue, calibration, requiredSectorSet]);
 
   useEffect(() => {
     if (!scanning) return;
@@ -1143,7 +1183,8 @@ export default function HorizonScanner({
         selectedSector === null || selectedSector === sector;
 
       const currentFrame = framesRef.current.get(sector);
-      const needsCapture = sectorIssue(currentFrame) !== null;
+      const needsCapture =
+        requiredSectorSet.has(sector) && sectorIssue(currentFrame) !== null;
 
       // Only rebuild a flagged sector once per visit. A capture made during
       // this visit (automatic or manual) also satisfies this, so analysis
@@ -1166,7 +1207,7 @@ export default function HorizonScanner({
     return () => {
       window.removeEventListener("deviceorientation", handleOrientation);
     };
-  }, [scanning, captureFrame, selectedSector]);
+  }, [scanning, captureFrame, selectedSector, requiredSectorSet]);
 
   const startScan = async () => {
     setError(null);
@@ -1197,7 +1238,11 @@ export default function HorizonScanner({
     setCurrentSector(null);
     setSelectedSector(null);
     setMessage(
-      "Start facing north, then rotate clockwise slowly. Pause in each 15-degree sector. Captures are saved immediately and analyzed in the background.",
+      rescanMode
+        ? `Rescanning ${requiredSectorList.length} selected direction${
+            requiredSectorList.length === 1 ? "" : "s"
+          }. Rotate to each one, pause, and capture it. Other directions keep their stored measurements.`
+        : "Start facing north, then rotate clockwise slowly. Pause in each 15-degree sector. Captures are saved immediately and analyzed in the background.",
     );
     setScanning(true);
   };
@@ -1207,12 +1252,15 @@ export default function HorizonScanner({
       (a, b) => a.azimuth - b.azimuth,
     );
 
-    const missing = Array.from({ length: SECTOR_COUNT }, (_, sector) => sector)
-      .filter((sector) => !framesRef.current.has(sector));
+    const missing = requiredSectorList.filter(
+      (sector) => !framesRef.current.has(sector),
+    );
 
     if (missing.length > 0) {
       setError(
-        `Captured ${SECTOR_COUNT - missing.length} of ${SECTOR_COUNT} sectors. Missing: ${missing
+        `Captured ${requiredSectorList.length - missing.length} of ${
+          requiredSectorList.length
+        } required sectors. Missing: ${missing
           .map(
             (sector) =>
               `${sector + 1} (${Math.round(sectorCenter(sector))}°)`,
@@ -1222,7 +1270,9 @@ export default function HorizonScanner({
       return;
     }
 
-    const pendingAnalysis = capturedFrames.some((frame) => !frame.obstruction);
+    const pendingAnalysis = capturedFrames
+      .filter((frame) => requiredSectorSet.has(getSector(frame.azimuth)))
+      .some((frame) => !frame.obstruction);
     if (
       pendingAnalysis ||
       analysisQueueRef.current.length > 0 ||
@@ -1236,7 +1286,11 @@ export default function HorizonScanner({
 
     setScanning(false);
     stopCamera();
-    onScanCompleteRef.current(capturedFrames);
+    onScanCompleteRef.current(
+      capturedFrames.filter((frame) =>
+        requiredSectorSet.has(getSector(frame.azimuth)),
+      ),
+    );
   };
 
   const cancelScan = () => {
@@ -1265,18 +1319,37 @@ export default function HorizonScanner({
     };
   }, []);
 
-  const capturedCount = frames.length;
-  const coverage = Math.round((capturedCount / SECTOR_COUNT) * 100);
+  const capturedCount = requiredSectorList.filter((sector) =>
+    frames.some((frame) => getSector(frame.azimuth) === sector),
+  ).length;
+  const requiredCount = requiredSectorList.length;
+  const coverage = Math.round((capturedCount / requiredCount) * 100);
   const analyzedCount = frames.filter((frame) => frame.obstruction).length;
+  const analyzedRequiredCount = requiredSectorList.filter((sector) =>
+    frames.some(
+      (frame) =>
+        getSector(frame.azimuth) === sector && Boolean(frame.obstruction),
+    ),
+  ).length;
   const pendingCount = processingSectors.length;
+
+  // Guidance, attention lists, and completion only consider the sectors this
+  // scan is responsible for. A rescan never reports an unselected direction
+  // as missing.
 
   const assessments = assessScanSectors(frames);
   const assessmentBySector = new Map(
     assessments.map((assessment) => [assessment.sector, assessment]),
   );
 
+  const guidedAssessments = rescanMode
+    ? assessments.filter((assessment) =>
+        requiredSectorSet.has(assessment.sector),
+      )
+    : assessments;
+
   const guidedTarget = selectGuidedSector({
-    assessments,
+    assessments: guidedAssessments,
     currentAzimuth: heading,
     currentSector,
     selectedSector,
@@ -1287,7 +1360,7 @@ export default function HorizonScanner({
       ? undefined
       : assessmentBySector.get(guidedTarget);
 
-  const attentionAssessments = assessments.filter(
+  const attentionAssessments = guidedAssessments.filter(
     (
       assessment,
     ): assessment is ScanSectorAssessment & {
@@ -1344,9 +1417,9 @@ export default function HorizonScanner({
           )}°)${selectedIssue ? ` — ${issueLabel(selectedIssue)}` : ""}.`;
     }
 
-    if (capturedCount === SECTOR_COUNT) {
+    if (capturedCount === requiredCount) {
       if (pendingCount > 0) {
-        return "All sectors are captured. Wait for the remaining image analyses.";
+        return `All ${requiredCount} required directions are captured. Wait for the remaining image analyses.`;
       }
 
       if (attentionTotal > 0 && guidedTarget !== null) {
@@ -1369,7 +1442,7 @@ export default function HorizonScanner({
         )}). Rotate there to rebuild it, or finish and review the estimates.`;
       }
 
-      return "All 24 sectors are captured and analyzed. Review the estimates before finishing.";
+      return `All ${requiredCount} required directions are captured and analyzed. Review the estimates before finishing.`;
     }
 
     if (guidedTarget === null) {
@@ -1443,16 +1516,17 @@ export default function HorizonScanner({
     <section className="space-y-4 rounded-xl border p-3 sm:space-y-5 sm:p-5">
       <div>
         <p className="text-xs font-medium uppercase tracking-widest text-blue-500 sm:text-sm">
-          AstroLens · 24-sector horizon scan
+          AstroLens · {rescanMode ? "targeted horizon rescan" : "24-sector horizon scan"}
         </p>
-        <h2 className="mt-1 text-xl font-semibold">Scan your surroundings</h2>
+        <h2 className="mt-1 text-xl font-semibold">
+          {rescanMode ? "Rescan selected directions" : "Scan your surroundings"}
+        </h2>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-          Hold your phone vertically and rotate through a full 360 degrees.
-          Each image is saved immediately and analyzed locally in the
-          background, so you do not need to wait for the AI model between
-          directions. Guidance prioritizes missing directions first, then
-          failed, uncertain, or low-quality captures, and rebuilds a flagged
-          direction when you pause in it.
+          {rescanMode
+            ? `Only the ${requiredCount} selected direction${
+                requiredCount === 1 ? "" : "s"
+              } will be captured and reviewed. Every other stored measurement is kept unchanged.`
+            : "Hold your phone vertically and rotate through a full 360 degrees. Each image is saved immediately and analyzed locally in the background, so you do not need to wait for the AI model between directions. Guidance prioritizes missing directions first, then failed, uncertain, or low-quality captures, and rebuilds a flagged direction when you pause in it."}
         </p>
       </div>
 
@@ -1558,16 +1632,16 @@ export default function HorizonScanner({
 
       <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950 sm:p-4">
         <p className="text-sm font-medium text-blue-800 dark:text-blue-200">
-          {capturedCount === SECTOR_COUNT
+          {capturedCount === requiredCount
             ? pendingCount > 0
-              ? `All sectors captured · ${pendingCount} analyses pending`
+              ? `All required directions captured · ${pendingCount} analyses pending`
               : attentionTotal > 0
                 ? `${attentionTotal} direction${
                     attentionTotal === 1 ? "" : "s"
                   } need attention`
-                : "All 24 sectors captured and analyzed"
+                : `All ${requiredCount} required directions captured and analyzed`
             : guidedTarget !== null
-              ? `Next target: sector ${guidedTarget + 1}/24 · ${Math.round(
+              ? `Next target: sector ${guidedTarget + 1} · ${Math.round(
                   sectorCenter(guidedTarget),
                 )}° · ${issueLabel(guidedAssessment?.issue)}`
               : "Waiting for compass heading"}
@@ -1642,9 +1716,11 @@ export default function HorizonScanner({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-sm">
-          <span className="font-medium">Scan coverage</span>
+          <span className="font-medium">
+            {rescanMode ? "Rescan coverage" : "Scan coverage"}
+          </span>
           <span className="tabular-nums">
-            {capturedCount}/24 · {coverage}%
+            {capturedCount}/{requiredCount} · {coverage}%
           </span>
         </div>
         <div
@@ -1652,7 +1728,7 @@ export default function HorizonScanner({
           role="progressbar"
           aria-label="Horizon scan coverage"
           aria-valuemin={0}
-          aria-valuemax={SECTOR_COUNT}
+          aria-valuemax={requiredCount}
           aria-valuenow={capturedCount}
         >
           <div
@@ -1675,11 +1751,13 @@ export default function HorizonScanner({
             const sectorAssessment = assessmentBySector.get(sector);
             const needsRecapture =
               sectorAssessment?.issue === "low-quality";
+            const isRequired = requiredSectorSet.has(sector);
 
             return (
               <button
                 key={sector}
                 type="button"
+                disabled={!isRequired}
                 onClick={() => {
                   setSelectedSector(sector);
                   setError(null);
@@ -1704,6 +1782,10 @@ export default function HorizonScanner({
                         : "missing"
                 }`}
                 className={`min-h-[62px] rounded-lg border p-1 text-center text-xs transition sm:min-h-14 sm:p-2 sm:text-sm ${
+                  !isRequired
+                    ? "cursor-not-allowed opacity-40"
+                    : ""
+                } ${
                   isProcessing
                     ? "border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
                     : captured
@@ -1726,7 +1808,9 @@ export default function HorizonScanner({
                   {Math.round(center)}° {getDirection(center)}
                 </span>
                 <span className="block text-[10px] sm:text-xs">
-                  {isProcessing
+                  {!isRequired
+                    ? "Not in rescan"
+                    : isProcessing
                     ? "Analyzing…"
                     : captured
                       ? analysis
@@ -1763,8 +1847,12 @@ export default function HorizonScanner({
           Blue sectors are being analyzed; green sectors have a usable
           estimate; amber sectors are uncertain; orange sectors have low
           capture quality; red sectors failed detection. The guided target has
-          a blue ring. Select any sector to target or recapture it. All 24
-          sectors are required.
+          a blue ring. Select any sector to target or recapture it.{" "}
+          {rescanMode
+            ? `Only the ${requiredCount} selected sector${
+                requiredCount === 1 ? "" : "s"
+              } can be captured; the rest keep their stored measurements.`
+            : "All 24 sectors are required."}
         </p>
       </div>
 
@@ -2005,7 +2093,11 @@ export default function HorizonScanner({
             onClick={startScan}
             className="min-h-12 w-full rounded-xl bg-blue-600 px-5 py-3 text-base font-semibold text-white shadow-lg hover:bg-blue-700 sm:w-auto"
           >
-            Start 360° scan
+            {rescanMode
+              ? `Start rescan (${requiredCount} direction${
+                  requiredCount === 1 ? "" : "s"
+                })`
+              : "Start 360° scan"}
           </button>
         ) : (
           <>
@@ -2020,13 +2112,17 @@ export default function HorizonScanner({
               type="button"
               onClick={finishScan}
               disabled={
-                capturedCount !== SECTOR_COUNT ||
+                capturedCount !== requiredCount ||
                 pendingCount > 0 ||
-                analyzedCount !== SECTOR_COUNT
+                analyzedRequiredCount !== requiredCount
               }
               className="min-h-12 w-full rounded-xl border px-4 py-3 text-sm font-medium hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-gray-800 sm:w-auto"
             >
-              {pendingCount > 0 ? `Analyzing ${pendingCount}…` : "Finish scan"}
+              {pendingCount > 0
+                ? `Analyzing ${pendingCount}…`
+                : rescanMode
+                  ? "Finish rescan"
+                  : "Finish scan"}
             </button>
           </>
         )}

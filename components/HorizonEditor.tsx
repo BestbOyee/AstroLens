@@ -2,12 +2,15 @@
 "use client";
 
 import {
+  estimateHorizonAltitude,
   getHorizonAltitude,
 } from "@/lib/horizon";
-import type {
-  HorizonPoint,
-  HorizonProfile,
-} from "@/types/astronomy";
+import {
+  angularDifferenceDegrees,
+  formatMeasurementSource,
+} from "@/lib/horizonMeasurements";
+import { mergeManualHorizonMeasurement } from "@/lib/horizonScanIntegration";
+import type { HorizonProfile } from "@/types/astronomy";
 
 interface HorizonEditorProps {
   profile: HorizonProfile;
@@ -42,19 +45,48 @@ export default function HorizonEditor({
       Math.min(90, Number.isFinite(value) ? value : 0)
     );
 
-    // Preserve the currently interpolated values at the other
-    // compass directions when the user edits one direction.
-    const updatedPoints: HorizonPoint[] = DIRECTIONS.map(
-      (direction) => ({
-        azimuth: direction.azimuth,
-        altitude:
-          direction.azimuth === azimuth
-            ? altitude
-            : getValue(direction.azimuth),
-      })
+    // Record one manual measurement without replacing the rest of the
+    // profile, so a scan's detail and provenance survive a manual edit.
+    onChange(
+      mergeManualHorizonMeasurement(profile, azimuth, altitude)
+    );
+  }
+
+  function provenanceFor(azimuth: number): string {
+    const stored = profile.points.find(
+      (point) =>
+        angularDifferenceDegrees(point.azimuth, azimuth) < 0.5
     );
 
-    onChange({ points: updatedPoints });
+    if (stored?.measurement) {
+      return `Recorded: ${formatMeasurementSource(stored.measurement)}`;
+    }
+
+    if (stored) {
+      return "Recorded before provenance was saved";
+    }
+
+    const estimate = estimateHorizonAltitude(azimuth, profile);
+
+    if (estimate.source === "interpolated") {
+      return `Interpolated between ${Math.round(
+        estimate.lower!.azimuth
+      )}° and ${Math.round(
+        estimate.upper!.azimuth
+      )}° (${Math.round(estimate.gapDegrees!)}° gap)`;
+    }
+
+    if (estimate.source === "bounded") {
+      return `Not interpolated: ${Math.round(
+        estimate.gapDegrees!
+      )}° gap; using the higher nearby obstruction`;
+    }
+
+    if (estimate.source === "constant") {
+      return "One measurement defines the whole horizon";
+    }
+
+    return "No measurements; assuming a clear horizon";
   }
 
   function resetHorizon() {
@@ -168,6 +200,10 @@ export default function HorizonEditor({
                   0°–90°
                 </span>
               </div>
+
+              <p className="mt-1 text-xs text-gray-500">
+                {provenanceFor(direction.azimuth)}
+              </p>
             </div>
           );
         })}

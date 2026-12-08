@@ -1,6 +1,10 @@
 
 import { describe, expect, it } from "vitest";
-import { getHorizonAltitude } from "@/lib/horizon";
+import {
+  estimateHorizonAltitude,
+  getHorizonAltitude,
+  MAX_INTERPOLATION_GAP_DEGREES,
+} from "@/lib/horizon";
 import type { HorizonProfile } from "@/types/astronomy";
 
 const sampleHorizon: HorizonProfile = {
@@ -39,6 +43,58 @@ describe("getHorizonAltitude", () => {
     expect(
       getHorizonAltitude(180, { points: [] })
     ).toBe(0);
+  });
+
+  it("reports where an altitude came from", () => {
+    expect(estimateHorizonAltitude(90, sampleHorizon)).toMatchObject({
+      altitude: 4,
+      source: "measured",
+      gapDegrees: null,
+    });
+
+    expect(estimateHorizonAltitude(22.5, sampleHorizon)).toMatchObject({
+      altitude: 10,
+      source: "interpolated",
+      gapDegrees: 45,
+      conservative: false,
+    });
+
+    expect(estimateHorizonAltitude(180, { points: [] })).toMatchObject({
+      altitude: 0,
+      source: "none",
+    });
+  });
+
+  it("does not interpolate across a gap wider than the limit", () => {
+    const sparse: HorizonProfile = {
+      points: [
+        { azimuth: 0, altitude: 5 },
+        { azimuth: 90, altitude: 20 },
+      ],
+    };
+
+    expect(MAX_INTERPOLATION_GAP_DEGREES).toBe(45);
+
+    const estimate = estimateHorizonAltitude(45, sparse);
+
+    expect(estimate).toMatchObject({
+      altitude: 20,
+      source: "bounded",
+      gapDegrees: 90,
+      conservative: true,
+    });
+    expect(getHorizonAltitude(45, sparse)).toBe(20);
+  });
+
+  it("uses one measurement as a constant horizon", () => {
+    const profile: HorizonProfile = {
+      points: [{ azimuth: 120, altitude: 7 }],
+    };
+
+    expect(estimateHorizonAltitude(300, profile)).toMatchObject({
+      altitude: 7,
+      source: "constant",
+    });
   });
 
   it("rejects invalid horizon altitudes", () => {

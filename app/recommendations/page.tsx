@@ -11,8 +11,10 @@ import WeatherPanel from "@/components/WeatherPanel";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
 import { useObservatory } from "@/context/ObservatoryContext";
 import HorizonScanReview from "@/components/HorizonScanReview";
+import HorizonMeasurementPanel from "@/components/HorizonMeasurementPanel";
 import CameraCalibrationPanel from "@/components/CameraCalibrationPanel";
 import { useCameraCalibration } from "@/hooks/useCameraCalibration";
+import { summarizeHorizonProvenance } from "@/lib/horizonMeasurements";
 import { mergeReviewedHorizonMeasurements } from "@/lib/horizonScanIntegration";
 export default function RecommendationsPage() {
   const {
@@ -25,7 +27,36 @@ export default function RecommendationsPage() {
   } = useObservatory(); 
 
   const [scanFrames, setScanFrames] = useState<HorizonScanFrame[]>([]);
+  const [targetedRescanSectors, setTargetedRescanSectors] = useState<
+    number[] | null
+  >(null);
+  const [selectedRescanSectors, setSelectedRescanSectors] = useState<
+    number[]
+  >([]);
   const { calibration, setCalibration } = useCameraCalibration();
+
+  const provenance = summarizeHorizonProvenance(horizon);
+
+  const toggleRescanSector = (sector: number) => {
+    setSelectedRescanSectors((current) =>
+      current.includes(sector)
+        ? current.filter((value) => value !== sector)
+        : [...current, sector].sort((a, b) => a - b),
+    );
+  };
+
+  const startRescan = () => {
+    if (selectedRescanSectors.length === 0) return;
+
+    setScanFrames([]);
+    setTargetedRescanSectors(selectedRescanSectors);
+  };
+
+  const clearRescan = () => {
+    setScanFrames([]);
+    setTargetedRescanSectors(null);
+    setSelectedRescanSectors([]);
+  };
 
   const {
     weather,
@@ -136,15 +167,36 @@ export default function RecommendationsPage() {
           onChange={setCalibration}
         />
 
-        <HorizonScanner
-          calibration={calibration}
-          onScanComplete={(frames) => {
-            setScanFrames(frames);
-          }}
-          onCancel={() => {
-            setScanFrames([]);
-          }}
-        />
+        {targetedRescanSectors === null ? (
+          <>
+            <HorizonMeasurementPanel
+              profile={horizon}
+              selectedSectors={selectedRescanSectors}
+              onToggleSector={toggleRescanSector}
+              onStartRescan={startRescan}
+            />
+
+            <HorizonScanner
+              calibration={calibration}
+              onScanComplete={(frames) => {
+                setScanFrames(frames);
+              }}
+              onCancel={() => {
+                setScanFrames([]);
+              }}
+            />
+          </>
+        ) : (
+          <HorizonScanner
+            key={`rescan-${targetedRescanSectors.join(",")}`}
+            calibration={calibration}
+            targetSectors={targetedRescanSectors}
+            onScanComplete={(frames) => {
+              setScanFrames(frames);
+            }}
+            onCancel={clearRescan}
+          />
+        )}
       </section>
 
       <details className="rounded-xl border p-4">
@@ -181,22 +233,32 @@ export default function RecommendationsPage() {
 
           <HorizonScanReview
             frames={scanFrames}
+            previous={horizon.points}
             onSave={(measurements) => {
               setHorizon(
                 mergeReviewedHorizonMeasurements(horizon, measurements)
               );
               setScanFrames([]);
+              setTargetedRescanSectors(null);
+              setSelectedRescanSectors([]);
             }}
-            onDiscard={() => setScanFrames([])}
+            onDiscard={() => {
+              setScanFrames([]);
+              setTargetedRescanSectors(null);
+            }}
           />
         </section>
       )}
 
       <footer className="border-t pt-4 text-xs text-gray-500">
-        Your horizon profile currently contains{" "}
-        {horizon.points.length} points. Saving reviewed scan
-        measurements replaces any existing point within
-        7.5° of a saved direction.
+        Your horizon profile contains {provenance.total} stored direction
+        {provenance.total === 1 ? "" : "s"}: {provenance.scanned} scanned and{" "}
+        {provenance.manual} manual
+        {provenance.unrecorded > 0
+          ? `, ${provenance.unrecorded} without recorded provenance`
+          : ""}
+        . Saving reviewed scan measurements replaces any existing point within
+        7.5° of a saved direction; directions you did not rescan are preserved.
       </footer>
     </main>
   );

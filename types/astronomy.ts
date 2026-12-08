@@ -48,6 +48,31 @@ export interface PositionedObject extends AstronomicalObject {
   isAboveHorizon: boolean;
 }
 
+export type HorizonMeasurementMethod = "manual" | "scan";
+
+export type HorizonMeasurementQuality = "good" | "fair" | "poor";
+
+/**
+ * Provenance for one horizon measurement.
+ *
+ * Interpolated altitudes never carry this metadata: only values the observer
+ * recorded (manually or by accepting a scan) are measurements.
+ */
+export interface HorizonMeasurement {
+  method: HorizonMeasurementMethod;
+  /** ISO 8601 timestamp of the capture or manual entry. */
+  measuredAt: string;
+  /** True when the observer accepted the value during review. */
+  reviewed: boolean;
+  /** Capture quality class; scan measurements only. */
+  quality?: HorizonMeasurementQuality;
+  /**
+   * Estimated uncertainty in degrees, derived from camera calibration and
+   * capture quality. This is a heuristic bound, not a confidence interval.
+   */
+  uncertaintyDegrees?: number;
+}
+
 /**
  * A single point describing an obstruction on the
  * observer's physical horizon.
@@ -64,6 +89,8 @@ export interface PositionedObject extends AstronomicalObject {
 export interface HorizonPoint {
   azimuth: number;
   altitude: number;
+  /** Absent on profiles stored before provenance was recorded. */
+  measurement?: HorizonMeasurement;
 }
 
 /**

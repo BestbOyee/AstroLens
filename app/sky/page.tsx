@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 import { astronomicalObjects } from "@/data/objects";
 import { getObservingRecommendations } from "@/lib/recommendations";
@@ -138,9 +139,18 @@ export default function SkyPage() {
             </p>
           </div>
 
-          <span className="shrink-0 text-sm text-gray-500">
-            {now ? `${recommendations.length} targets` : "Loading"}
-          </span>
+          <div className="flex shrink-0 items-center gap-3">
+            <Link
+              href="/sky/3d"
+              className="rounded-full border border-sky-500/60 px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950"
+            >
+              3D sky (beta)
+            </Link>
+
+            <span className="text-sm text-gray-500">
+              {now ? `${recommendations.length} targets` : "Loading"}
+            </span>
+          </div>
         </div>
 
         {now ? (

@@ -9,6 +9,12 @@
  */
 
 import type { SkylineOutcome } from "@/lib/skylineDetection";
+import type { HorizonMeasurementQuality } from "@/types/astronomy";
+
+import {
+  QUALITY_UNCERTAINTY_PENALTY_DEGREES,
+  combineUncertaintyDegrees,
+} from "@/lib/horizonMeasurements";
 
 export interface ReviewCalibratedAltitude {
   altitudeDegrees: number;
@@ -64,6 +70,31 @@ export type ReviewSortMode = "priority" | "azimuth";
 export interface ReviewedHorizonMeasurement {
   azimuth: number;
   altitude: number;
+  /** ISO capture time, carried into the stored measurement's provenance. */
+  capturedAt?: string;
+  quality?: HorizonMeasurementQuality;
+  /** Calibration and capture-quality uncertainty, degrees. */
+  uncertaintyDegrees?: number;
+}
+
+/**
+ * Uncertainty for an accepted altitude, combining the calibration estimate
+ * with a capture-quality penalty. A manually entered altitude in an
+ * uncalibrated frame has no known uncertainty, so this returns null rather
+ * than implying a precise value.
+ */
+export function reviewMeasurementUncertaintyDegrees(
+  frame: ReviewFrameLike,
+): number | null {
+  const qualityPenalty =
+    frame.quality && frame.quality.status !== "good"
+      ? QUALITY_UNCERTAINTY_PENALTY_DEGREES[frame.quality.status]
+      : undefined;
+
+  return combineUncertaintyDegrees([
+    frame.calibratedAltitude?.uncertaintyDegrees,
+    qualityPenalty,
+  ]);
 }
 
 export interface ReviewSummary {
@@ -265,10 +296,17 @@ export function buildReviewMeasurements(
       return [];
     }
 
+    const uncertainty = reviewMeasurementUncertaintyDegrees(
+      state.frame,
+    );
+
     return [
       {
         azimuth: normalizeAzimuth(state.frame.azimuth),
         altitude: state.decision.altitude,
+        capturedAt: state.frame.capturedAt,
+        quality: state.frame.quality?.status,
+        uncertaintyDegrees: uncertainty ?? undefined,
       },
     ];
   });

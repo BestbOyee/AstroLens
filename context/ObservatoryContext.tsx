@@ -14,6 +14,8 @@ import type {
   ObserverLocation,
 } from "@/types/astronomy";
 
+import { parseHorizonProfile } from "@/lib/horizonMeasurements";
+
 interface ObservatoryContextValue {
   location: ObserverLocation;
   setLocation: (location: ObserverLocation) => void;
@@ -86,34 +88,6 @@ function loadLocation(value: unknown): ObserverLocation {
   };
 }
 
-function loadHorizon(value: unknown): HorizonProfile {
-  if (!isRecord(value) || !Array.isArray(value.points)) {
-    return DEFAULT_HORIZON;
-  }
-
-  const points = value.points.filter((point): point is {
-    azimuth: number;
-    altitude: number;
-  } => {
-    if (!isRecord(point)) {
-      return false;
-    }
-
-    return (
-      typeof point.azimuth === "number" &&
-      Number.isFinite(point.azimuth) &&
-      point.azimuth >= 0 &&
-      point.azimuth < 360 &&
-      typeof point.altitude === "number" &&
-      Number.isFinite(point.altitude) &&
-      point.altitude >= 0 &&
-      point.altitude <= 90
-    );
-  });
-
-  return { points };
-}
-
 function loadBortleClass(value: unknown): number {
   if (
     typeof value === "number" &&
@@ -153,7 +127,7 @@ export function ObservatoryProvider({
 
         if (isRecord(parsed)) {
           setLocation(loadLocation(parsed.location));
-          setHorizon(loadHorizon(parsed.horizon));
+          setHorizon(parseHorizonProfile(parsed.horizon));
           setBortleClass(loadBortleClass(parsed.bortleClass));
         }
       }

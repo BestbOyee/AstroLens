@@ -420,8 +420,20 @@ describe("buildReviewMeasurements", () => {
     );
 
     expect(measurements).toEqual([
-      { azimuth: 350, altitude: 1.5 },
-      { azimuth: 350, altitude: 2.5 },
+      {
+        azimuth: 350,
+        altitude: 1.5,
+        capturedAt: "a",
+        quality: "good",
+        uncertaintyDegrees: 1.1,
+      },
+      {
+        azimuth: 350,
+        altitude: 2.5,
+        capturedAt: "b",
+        quality: "good",
+        uncertaintyDegrees: 1.1,
+      },
     ]);
   });
 });
