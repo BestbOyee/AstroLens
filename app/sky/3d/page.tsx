@@ -6,7 +6,7 @@ import Sky3DLoader from "@/components/Sky3DLoader";
 export const metadata: Metadata = {
   title: "3D Sky · AstroLens",
   description:
-    "Explore an interactive 3D sky dome with catalog stars, constellation lines, observing targets, and your measured horizon oriented to your location.",
+    "Explore an interactive 3D sky dome with catalog stars, constellation lines, tappable observing targets, your measured horizon, and a time preview for your location.",
 };
 
 export default function Sky3DPage() {
@@ -37,7 +37,12 @@ export default function Sky3DPage() {
           including atmospheric refraction. Objects hidden behind your
           measured horizon are marked rather than dropped, and the measured
           skyline is drawn as a continuous silhouette whose top edge shows
-          measured, interpolated, and wide-gap directions.
+          measured, interpolated, and wide-gap directions. A time scrubber
+          previews the sky up to twelve hours either side of now without
+          changing your saved settings, and an optional 30° grid adds
+          altitude circles and azimuth meridians. Names can label catalog
+          stars of magnitude 2 or brighter and visible constellation patterns,
+          and tapping a catalog object in the dome opens its details.
         </p>
       </header>
 

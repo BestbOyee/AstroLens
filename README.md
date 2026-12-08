@@ -18,7 +18,7 @@ npm run dev        # Next.js dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (226 tests)
+npm run test:run   # Vitest, one pass (243 tests)
 npm test           # Vitest watch mode
 ```
 
@@ -27,7 +27,7 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 ## Features
 
 - **Ranked recommendations** (`/sky`) with a sky chart, weather adjustment, and per-object reasons.
-- **3D sky dome** (`/sky/3d`): a lazy-loaded WebGL view in a right-handed East–Up–South frame, with drag-to-look, pinch/scroll zoom, cardinal markers, and explicit north/zenith resets — no auto-rotation. Catalog stars and constellation lines use the shared sky model, every catalog object above the mathematical horizon is marked blue or amber depending on whether your measured horizon blocks it, and the measured horizon is drawn as a continuous silhouette whose top edge shows measured, interpolated, and wide-gap directions.
+- **3D sky dome** (`/sky/3d`): a lazy-loaded WebGL view in a right-handed East–Up–South frame, with drag-to-look, pinch/scroll zoom, tappable catalog objects, optional bright-star and constellation names, cardinal markers, explicit north/zenith resets, a ±12-hour time preview, and a toggleable 30° altitude/azimuth grid — no auto-rotation. Catalog stars and constellation lines use the shared sky model, every catalog object above the mathematical horizon is marked blue or amber depending on whether your measured horizon blocks it, tapping a marker opens its details, and the measured horizon is drawn as a continuous silhouette whose top edge shows measured, interpolated, and wide-gap directions.
 - **Observer profile** (`/recommendations`): location, Bortle class, generated weather, saved observing sites.
 - **24-sector horizon scan**: guided camera sweep with live compass, automatic capture, and background analysis; individual directions can be rescanned when the surroundings change.
 - **SegFormer sky segmentation** in the browser, fused with a colour heuristic; agreement raises confidence, and a failed detection is never treated as open sky.
@@ -43,7 +43,7 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 | --- | --- |
 | `/` | Landing page |
 | `/sky` | Ranked recommendations and sky chart |
-| `/sky/3d` | Interactive 3D dome with cardinal directions, stars, constellation lines, blocked-horizon object styling, and the measured-horizon silhouette (falls back to the 2D chart without WebGL) |
+| `/sky/3d` | Interactive 3D dome with cardinal directions, stars, optional bright-star and constellation names, constellation lines, tappable blocked-horizon objects, the measured-horizon silhouette, a relative time preview, and an optional 30° altitude/azimuth grid (falls back to the 2D chart without WebGL) |
 | `/recommendations` | Observing profile, weather, horizon scanner and review, manual horizon, saved sites |
 | `/telescopes` | Telescope configurations with detail and comparison |
 | `/objects/[id]` | Object detail (statically generated for every catalog entry) |
@@ -68,4 +68,4 @@ The dataset lives at `public/test-images/accuracy-dataset.json` and currently sh
 
 ## Tests
 
-Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, the shared sky scene, the 3D catalog-object layer, the measured-horizon silhouette, and the 3D coordinate transform (226 tests). UI behaviour is verified through pure helpers and dedicated browser routes; there is no DOM test environment.
+Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, the shared sky scene, the 3D catalog-object layer, the measured-horizon silhouette, the relative time preview, the altitude/azimuth grid, bright-star and constellation label selection, and the 3D coordinate transform (243 tests). UI behaviour is verified through pure helpers and dedicated browser routes; there is no DOM test environment.

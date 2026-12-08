@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
+import type { ConstellationLabel } from "@/lib/constellationLabels";
+import { buildSkyGrid } from "@/lib/skyGrid";
+import { selectLabeledStars } from "@/lib/starLabels";
 import {
   horizonToVector,
   viewDirection,
@@ -18,10 +21,12 @@ export const SKY_DOME_RADIUS = 100;
 
 const STAR_RADIUS = SKY_DOME_RADIUS * 0.96;
 const CONSTELLATION_RADIUS = SKY_DOME_RADIUS * 0.955;
+const STAR_LABEL_RADIUS = SKY_DOME_RADIUS * 0.95;
 const TARGET_RADIUS = SKY_DOME_RADIUS * 0.965;
 const TARGET_LABEL_RADIUS = SKY_DOME_RADIUS * 0.94;
 const HORIZON_SILHOUETTE_RADIUS = SKY_DOME_RADIUS * 0.99;
 const HORIZON_EDGE_RADIUS = SKY_DOME_RADIUS * 0.991;
+const SKY_GRID_RADIUS = SKY_DOME_RADIUS * 0.999;
 
 const HORIZON_SOURCE_COLORS: Record<
   HorizonSilhouetteSample["source"],
@@ -61,6 +66,11 @@ interface SkyScene3DProps extends CameraOrientationProps {
   constellationSegments: SkyConstellationSegment[];
   targets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
+  constellationLabels: ConstellationLabel[];
+  showGrid: boolean;
+  showStarNames: boolean;
+  showConstellationNames: boolean;
+  onSelectTarget: (id: string) => void;
 }
 
 function createDomeTexture(): THREE.CanvasTexture {
@@ -103,6 +113,51 @@ function SkyDome() {
         depthWrite={false}
       />
     </mesh>
+  );
+}
+
+function SkyGrid() {
+  const positions = useMemo(() => {
+    const segments = buildSkyGrid();
+    const points = new Float32Array(segments.length * 6);
+
+    segments.forEach((segment, index) => {
+      const from = horizonToVector(
+        segment.from.altitude,
+        segment.from.azimuth,
+        SKY_GRID_RADIUS,
+      );
+      const to = horizonToVector(
+        segment.to.altitude,
+        segment.to.azimuth,
+        SKY_GRID_RADIUS,
+      );
+      const offset = index * 6;
+
+      points[offset] = from.x;
+      points[offset + 1] = from.y;
+      points[offset + 2] = from.z;
+      points[offset + 3] = to.x;
+      points[offset + 4] = to.y;
+      points[offset + 5] = to.z;
+    });
+
+    return points;
+  }, []);
+
+  return (
+    <lineSegments renderOrder={0}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial
+        color="#93b4d4"
+        transparent
+        opacity={0.28}
+        depthTest={false}
+        depthWrite={false}
+      />
+    </lineSegments>
   );
 }
 
@@ -427,6 +482,140 @@ function StarField({ stars, fov }: { stars: SkyStar[]; fov: number }) {
   );
 }
 
+const starLabelTextures = new Map<string, THREE.CanvasTexture>();
+
+function getStarLabelTexture(name: string): THREE.CanvasTexture {
+  const cached = starLabelTextures.get(name);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const context = canvas.getContext("2d")!;
+  context.font = "600 40px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.strokeStyle = "rgba(2, 6, 23, 0.92)";
+  context.lineWidth = 5;
+  context.strokeText(name, 256, 66);
+  context.fillStyle = "#e2e8f0";
+  context.fillText(name, 256, 66);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  starLabelTextures.set(name, texture);
+
+  return texture;
+}
+
+/**
+ * Optional names for the brightest visible stars. renderOrder 1 keeps labels
+ * under the silhouette fill, so a star hidden by the measured horizon cannot
+ * leave its name floating over the terrain.
+ */
+function StarLabels({ stars, fov }: { stars: SkyStar[]; fov: number }) {
+  const labeled = useMemo(() => selectLabeledStars(stars), [stars]);
+  const labelWidth = 18 * fovScale(fov);
+
+  return (
+    <>
+      {labeled.map((star) => {
+        const position = horizonToVector(
+          Math.min(90, star.altitude + 2.5),
+          star.azimuth,
+          STAR_LABEL_RADIUS,
+        );
+
+        return (
+          <sprite
+            key={star.name}
+            position={[position.x, position.y, position.z]}
+            scale={[labelWidth, labelWidth / 4, 1]}
+            renderOrder={1}
+          >
+            <spriteMaterial
+              map={getStarLabelTexture(star.name)}
+              transparent
+              opacity={0.9}
+              depthTest={false}
+              depthWrite={false}
+            />
+          </sprite>
+        );
+      })}
+    </>
+  );
+}
+
+const constellationLabelTextures = new Map<string, THREE.CanvasTexture>();
+
+function getConstellationLabelTexture(name: string): THREE.CanvasTexture {
+  const cached = constellationLabelTextures.get(name);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const context = canvas.getContext("2d")!;
+  context.font = "600 38px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.strokeStyle = "rgba(2, 6, 23, 0.92)";
+  context.lineWidth = 5;
+  context.strokeText(name, 256, 66);
+  context.fillStyle = "#93c5fd";
+  context.fillText(name, 256, 66);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  constellationLabelTextures.set(name, texture);
+
+  return texture;
+}
+
+function ConstellationNameLabels({
+  labels,
+  fov,
+}: {
+  labels: ConstellationLabel[];
+  fov: number;
+}) {
+  const labelWidth = 22 * fovScale(fov);
+
+  return (
+    <>
+      {labels.map((label) => {
+        const position = horizonToVector(
+          Math.min(90, label.altitude + 1.5),
+          label.azimuth,
+          SKY_DOME_RADIUS * 0.93,
+        );
+
+        return (
+          <sprite
+            key={label.name}
+            position={[position.x, position.y, position.z]}
+            scale={[labelWidth, labelWidth / 4, 1]}
+            renderOrder={1}
+          >
+            <spriteMaterial
+              map={getConstellationLabelTexture(label.name)}
+              transparent
+              opacity={0.72}
+              depthTest={false}
+              depthWrite={false}
+            />
+          </sprite>
+        );
+      })}
+    </>
+  );
+}
+
 function ConstellationLines({
   segments,
 }: {
@@ -534,10 +723,19 @@ function createTargetMarkerTexture(): THREE.CanvasTexture {
  * visible and turn amber instead of being removed. Labels sit slightly above
  * the marker so they do not cover it.
  */
-function TargetField({ targets, fov }: { targets: SkyTarget[]; fov: number }) {
+function TargetField({
+  targets,
+  fov,
+  onSelectTarget,
+}: {
+  targets: SkyTarget[];
+  fov: number;
+  onSelectTarget: (id: string) => void;
+}) {
   const markerTexture = useMemo(() => createTargetMarkerTexture(), []);
   const scale = fovScale(fov);
   const markerSize = 3.4 * scale;
+  const markerHitSize = 11 * scale;
   const labelWidth = 30 * scale;
 
   useEffect(() => () => markerTexture.dispose(), [markerTexture]);
@@ -558,7 +756,25 @@ function TargetField({ targets, fov }: { targets: SkyTarget[]; fov: number }) {
         const color = target.blocked ? "#fde68a" : "#7dd3fc";
 
         return (
-          <group key={target.id}>
+          <group
+            key={target.id}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelectTarget(target.id);
+            }}
+          >
+            <sprite
+              position={[marker.x, marker.y, marker.z]}
+              scale={[markerHitSize, markerHitSize, 1]}
+              renderOrder={4}
+            >
+              <spriteMaterial
+                transparent
+                opacity={0}
+                depthTest={false}
+                depthWrite={false}
+              />
+            </sprite>
             <sprite
               position={[marker.x, marker.y, marker.z]}
               scale={[markerSize, markerSize, 1]}
@@ -719,15 +935,32 @@ export default function SkyScene3D({
   constellationSegments,
   targets,
   horizonSilhouette,
+  constellationLabels,
+  showGrid,
+  showStarNames,
+  showConstellationNames,
+  onSelectTarget,
 }: SkyScene3DProps) {
   return (
     <>
       <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} />
       <SkyDome />
+      {showGrid && <SkyGrid />}
       <ConstellationLines segments={constellationSegments} />
       <StarField stars={stars} fov={fov} />
+      {showStarNames && <StarLabels stars={stars} fov={fov} />}
+      {showConstellationNames && (
+        <ConstellationNameLabels
+          labels={constellationLabels}
+          fov={fov}
+        />
+      )}
       <HorizonSilhouetteMesh silhouette={horizonSilhouette} />
-      <TargetField targets={targets} fov={fov} />
+      <TargetField
+        targets={targets}
+        fov={fov}
+        onSelectTarget={onSelectTarget}
+      />
       <HorizonRing />
       <HorizonTicks />
       <CardinalLabels fov={fov} />
