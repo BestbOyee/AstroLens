@@ -74,7 +74,9 @@ export interface ObservingReport {
   };
 }
 
-function getProfile(object: AstronomicalObject): VisibilityProfile {
+export function getVisibilityProfile(
+  object: AstronomicalObject,
+): VisibilityProfile {
   if (object.body) {
     return objectProfiles[object.body] ?? objectProfiles.stars;
   }
@@ -224,7 +226,7 @@ export function evaluateObservingReport(
   const recommendations = positionedObjects.map((object) => {
     const { altitude, azimuth } = object.position;
     const obstructionAltitude = getHorizonAltitude(azimuth, horizon);
-    const profile = getProfile(object);
+    const profile = getVisibilityProfile(object);
     const moonInterference = getMoonInterference(
       moon,
       object.position,

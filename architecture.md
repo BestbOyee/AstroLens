@@ -108,6 +108,8 @@ components/
                                 explanation, 3D handoff
     ConditionsPanel.tsx         Sun, Moon, weather, equipment summary
     TelescopeSelector.tsx       Shared telescope/eyepiece selector
+    TimePreviewControl.tsx      Up-to-six-hour preview scrubber for /sky
+    SaveTargetButton.tsx        Save/unsave toggle for the observing list
   TelescopeSelector.tsx         legacy empty placeholder (0 bytes)
   VisibilityScore.tsx           empty placeholder (0 bytes)
 
@@ -155,12 +157,15 @@ lib/
   recommendationCategories.ts   Best now / planetary / deep-sky / equipment /
                                 blocked grouping
   recommendations.ts            Single report/evaluation pipeline (used by /sky)
+  observingWindows.ts           Six-hour planning sweep over the same model
+  hourlyWeather.ts              Open-Meteo hourly parsing + nearest-hour lookup
+  observingList.ts              Saved-target validation, toggle, limit
   skySegmentation.ts            SegFormer sky mask + boundary extraction
   skylineDetection.ts           Detection outcomes + hybrid candidate fusion
   visibility.ts                 Single-body visibility score + reasons
                                 (legacy diagnostic, not the /sky ranking)
   weather.ts                    empty placeholder (0 bytes)
-  *.test.ts                     30 Vitest files (see §10)
+  *.test.ts                     33 Vitest files (see §10)
 
 public/
   test-images/*.jpg             5 photos for the segmentation benchmark
@@ -268,6 +273,18 @@ It is a comparative observing heuristic, **not** a probability of detection and 
 Category scores in the UI are rounded percentages of each factor. The overall index maps to `excellent` ≥75, `good` ≥55, `fair` ≥35, `poor` >0, and `unobservable` at 0. The Sun above the horizon is forced to 0 with a certified-filter safety warning. Every result carries generated positive factors, limitations, a main limitation, a one-sentence explanation, and a `safetyWarning` when applicable.
 
 `buildRecommendationCategories` groups the same results into best now (favorable), planetary/lunar, deep-sky, best for the selected telescope, upcoming/unobservable, and blocked/poorly positioned. Categories are omitted when empty rather than padded with unsuitable objects.
+
+#### Planning sweep (`lib/observingWindows.ts`)
+
+`buildObservingWindows(objects, location, horizon, from, bortleClass, options)` samples the next six hours at ten-minute steps (both configurable) and calls the same `assessTarget` at each sample, with the Sun and Moon recomputed per sample and Bortle held constant. Weather comes from `options.weatherAt(time)` when supplied and otherwise falls back to the current conditions. It returns the best contiguous usable run per object: start, end, peak time, peak altitude/azimuth, peak score, duration, cloud cover at the peak, and whether the run starts now. A missing position creates an unusable sample so two visibility runs are never merged. This is a time sweep, not a second scoring model; the UI labels windows approximate and does not treat them as a weather forecast.
+
+The `/sky` preview scrubber (`components/recommendations/TimePreviewControl.tsx`) moves the dashboard's reference time up to six hours ahead in ten-minute steps. It does not add a second model: the page passes the previewed time to the same `evaluateObservingReport` and `buildObservingWindows`, so positions, Sun, Moon, and the sweep all follow. Weather for the previewed hour comes from `getHourlyWeatherAt`; when the grid does not cover it, current conditions are held and the panel and footer say so.
+
+`lib/hourlyWeather.ts` parses the Open-Meteo hourly payload (`parseHourlyWeather`), reads its offset-free timestamps as UTC (`parseUtcHour`), and borrows the nearest hour within 90 minutes (`getHourlyWeatherAt`). Rows missing a required value are skipped rather than filled in, and times outside the grid return `null` so the sweep falls back to current conditions instead of extrapolating. `hooks/useHourlyWeather.ts` fetches two days of hourly values, aborts stale requests, keeps the last good grid during a refresh, and clears it when the location changes.
+
+#### Saved observing list (`lib/observingList.ts`)
+
+`parseSavedTargets` validates a stored array against the catalog ids, dropping unknown ids, duplicates, and malformed entries, and caps the list at 50. `toggleSavedTarget` adds to the front or removes, evicting the oldest entry when full. `hooks/useSavedTargets.ts` keeps the list in `localStorage` through `useSyncExternalStore`, so the server render is an empty list, hydration stays consistent, and other tabs update through the `storage` event. Only ids and save timestamps are stored; the `/sky` saved section resolves them against the current report, so status and scores are never stale.
 
 **Weather** is evaluated inside the report, not multiplied in the page. `useCurrentWeather` requests `visibility`, aborts stale requests with a request counter, and clears a failed reading. A weather failure therefore leaves astronomical results running with a visible "unavailable" explanation.
 
@@ -429,7 +446,7 @@ Every page that reads the clock stores a `Date` in state and refreshes it on a 6
 | Route | Type | Purpose |
 | --- | --- | --- |
 | `/` | static | Landing page with CTA to `/sky` |
-| `/sky` | client page | Explainable recommendation dashboard: conditions/equipment panel, category scores, best-now/planetary/deep-sky/equipment/blocked categories, why-this-target explanations, sky chart (2D primary) |
+| `/sky` | client page | Explainable recommendation dashboard: conditions/equipment panel, category scores, best-now/planetary/deep-sky/equipment/blocked categories, six-hour best-window and "coming up" planning, a six-hour preview scrubber, a browser-local saved observing list, why-this-target explanations, sky chart (2D primary) |
 | `/sky/3d` | static shell + client-only renderer | Phase 10 3D dome: EUS cardinal directions, a single-draw-call magnitude-scaled star field, shared constellations, optional bright-star and constellation names, category-specific tappable targets plus tappable named stars with clear/blocked styling and an in-dome details card, a keyboard-reachable object finder that centres the dome, measured-horizon silhouette with provenance/uncertainty, a compact layer/camera toolbar, a relative time preview, and an optional 30° altitude/azimuth grid. `?target=<id>` starts aimed at that catalog target, selects it, and draws a gold ring. Three is lazy-loaded only here |
 | `/recommendations` | client page | Observing profile, Bortle, weather, telescope/eyepiece, horizon scanner, manual horizon, location |
 | `/telescopes` | client page | 4 representative telescope configurations and 3 eyepieces, search, detail, comparison, and "Use for recommendations" persisted through the shared observatory context |
@@ -444,7 +461,7 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 
 ## 10. Tests and benchmarks
 
-`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **30 files, 300 tests, all passing** (~1.3 s).
+`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **33 files, 330 tests, all passing** (~1.3 s).
 
 | File | Coverage |
 | --- | --- |
@@ -457,6 +474,9 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 | `lib/recommendationModel.test.ts` | Hard below-horizon/blocked gates, low vs favorable placement, Bortle/surface-brightness effects, cloud-cover response, missing weather, Moon dependence, equipment changes, solar safety |
 | `lib/catalogPositions.test.ts` | Solar-system vs deep-sky routing, 7/10 object counts, no misrouting |
 | `lib/recommendations.test.ts` | Descending order, above-horizon only, non-empty reasons, empty catalog, whole-catalog report, weather/transit/equipment context, location/time/horizon changes, telescope-dependent ranking, missing weather, category construction |
+| `lib/observingWindows.test.ts` | Six-hour window bounds, always-usable vs never-rises vs rising-later targets, blocking horizon, cloud-driven peak-score change, hourly-forecast peak shift and fallback, missing-weather cloud reporting, Sun safety exclusion, requested range/step, per-object map entries |
+| `lib/hourlyWeather.test.ts` | UTC hour parsing (including offsets and malformed input), payload conversion with incomplete rows skipped, visibility unit conversion, nearest-hour lookup, tolerance cutoff, empty grid, provider behavior |
+| `lib/observingList.test.ts` | Stored-list validation against the catalog, unknown/duplicate/malformed entries dropped, limit cap, toggle add/remove, oldest-entry eviction, input immutability |
 | `lib/horizon-synthetic.test.ts` | Synthetic images with known boundaries: flat, wave, step, slanted, narrow, buildings, clouds; plus open-sky, dark-frame, and no-sky classification |
 | `lib/skylineDetection.test.ts` | Candidate fusion: agreement boost, moderate/severe disagreement, open-sky agreement, open sky vs obstruction, failed-never-open-sky, confidence clamping |
 | `lib/horizon-benchmark.test.ts` | 1,000 seeded procedural skylines + 100 open-sky false-positive cases + a 16-case colour stress matrix; logs tables (detection rate, mean error px, false-positive rate) |

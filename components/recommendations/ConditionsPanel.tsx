@@ -1,15 +1,18 @@
 import type { ObservingReport } from "@/lib/recommendations";
-import type { CurrentWeather } from "@/hooks/useCurrentWeather";
+import type { WeatherInput } from "@/lib/observingConditions";
 
 export default function ConditionsPanel({
   conditions,
   weather,
   weatherLoading,
+  weatherIsForecast = false,
   bortleClass,
 }: {
   conditions: ObservingReport["conditions"];
-  weather: CurrentWeather | null;
+  weather: WeatherInput | null;
   weatherLoading: boolean;
+  /** True when `weather` is the hourly forecast for a previewed time. */
+  weatherIsForecast?: boolean;
   bortleClass: number;
 }) {
   const { sun, moon, weather: weatherAssessment } = conditions;
@@ -89,10 +92,12 @@ export default function ConditionsPanel({
       </div>
 
       <p className="mt-3 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
-        Weather is an Open-Meteo forecast-model estimate, not an on-site
-        measurement. Atmospheric transparency is not directly measured; humidity
-        and model visibility are used only as soft indicators. Scores are
-        comparative suitability indices, not probabilities.
+        {weatherIsForecast
+          ? "Weather shown is the hourly Open-Meteo forecast for the previewed time, not a current measurement. "
+          : "Weather is an Open-Meteo forecast-model estimate, not an on-site measurement. "}
+        Atmospheric transparency is not directly measured; humidity and model
+        visibility are used only as soft indicators. Scores are comparative
+        suitability indices, not probabilities.
       </p>
     </section>
   );

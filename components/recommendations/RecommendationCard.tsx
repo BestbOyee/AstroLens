@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import type { ObservingWindow } from "@/lib/observingWindows";
+import SaveTargetButton from "@/components/recommendations/SaveTargetButton";
 import {
   getRecommendationRatingLabel,
   getVisibilityStatusLabel,
@@ -11,6 +13,34 @@ function formatTime(date: Date): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/** Weekday-qualified when the window crosses into another local day. */
+function formatWindowTime(date: Date, reference: Date): string {
+  const time = formatTime(date);
+  if (date.toDateString() === reference.toDateString()) return time;
+
+  return `${date.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+}
+
+function formatWindowRange(
+  window: ObservingWindow,
+  reference: Date,
+  referenceIsNow: boolean,
+): string {
+  const start =
+    window.startsNow && referenceIsNow
+      ? "now"
+      : formatWindowTime(window.start, reference);
+
+  return `${start} – ${formatWindowTime(window.end, reference)}`;
+}
+
+/** Cloud cover at the peak sample, when the forecast covers that time. */
+function formatPeakCloud(window: ObservingWindow): string {
+  return window.peakCloudCover === null
+    ? ""
+    : ` · ${window.peakCloudCover.toFixed(0)}% cloud`;
 }
 
 function formatDuration(minutes: number): string {
@@ -71,9 +101,23 @@ function CategoryScore({
 export function RecommendationCard({
   recommendation,
   rank,
+  window,
+  referenceTime,
+  referenceIsNow = true,
+  saved = false,
+  onToggleSave,
 }: {
   recommendation: ObservingRecommendation;
   rank?: number;
+  /** Best sampled window from `buildObservingWindows`, when available. */
+  window?: ObservingWindow | null;
+  /** The time the window was computed from, for day labels and "now". */
+  referenceTime?: Date;
+  /** False when the dashboard is previewing a later time, not the clock. */
+  referenceIsNow?: boolean;
+  saved?: boolean;
+  /** Omit to hide the save control. */
+  onToggleSave?: (id: string) => void;
 }) {
   const { object, equipment, transit } = recommendation;
   const ratingLabel = getRecommendationRatingLabel(recommendation.rating);
@@ -159,6 +203,17 @@ export function RecommendationCard({
         </div>
       </div>
 
+      {window && referenceTime && (
+        <p className="mt-3 text-xs leading-5 text-gray-600 dark:text-gray-300">
+          <span className="font-medium">Best window: </span>
+          {formatWindowRange(window, referenceTime, referenceIsNow)}
+          {" · peaks "}
+          {window.peakAltitude.toFixed(0)}° at{" "}
+          {formatWindowTime(window.peakTime, referenceTime)}
+          {formatPeakCloud(window)}
+        </p>
+      )}
+
       {recommendation.mainLimitation && (
         <p className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-200">
           <span className="font-semibold">Main limitation: </span>
@@ -186,6 +241,12 @@ export function RecommendationCard({
         >
           Object details
         </Link>
+        {onToggleSave && (
+          <SaveTargetButton
+            saved={saved}
+            onToggle={() => onToggleSave(object.id)}
+          />
+        )}
       </div>
 
       <details className="mt-2 border-t border-gray-200 pt-3 dark:border-gray-700">
@@ -271,8 +332,21 @@ export function RecommendationCard({
 
 export function RecommendationRow({
   recommendation,
+  window,
+  referenceTime,
+  referenceIsNow = true,
+  saved = false,
+  onToggleSave,
+  onRemove,
 }: {
   recommendation: ObservingRecommendation;
+  window?: ObservingWindow | null;
+  referenceTime?: Date;
+  referenceIsNow?: boolean;
+  saved?: boolean;
+  onToggleSave?: (id: string) => void;
+  /** Shown instead of the save toggle, for the saved-list section. */
+  onRemove?: () => void;
 }) {
   const { object, transit } = recommendation;
 
@@ -297,12 +371,36 @@ export function RecommendationRow({
             {formatDuration(transit.minutesAway)}
           </p>
         )}
+        {window && referenceTime && (
+          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+            Best window {formatWindowRange(window, referenceTime, referenceIsNow)}{" "}
+            · peak{" "}
+            {window.peakAltitude.toFixed(0)}°
+            {formatPeakCloud(window)}
+          </p>
+        )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
         <span className="text-lg font-semibold tabular-nums">
           {recommendation.score}
         </span>
+        {onToggleSave && (
+          <SaveTargetButton
+            saved={saved}
+            compact
+            onToggle={() => onToggleSave(object.id)}
+          />
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          >
+            Remove
+          </button>
+        )}
         {recommendation.visibilityStatus !== "below-horizon" && (
           <Link
             href={`/sky/3d?target=${encodeURIComponent(object.id)}`}

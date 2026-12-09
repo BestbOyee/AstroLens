@@ -42,7 +42,7 @@ npm run dev        # Next.js 16 dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (300 tests, ~1.3s)
+npm run test:run   # Vitest, one pass (330 tests, ~1.3s)
 npm test           # Vitest watch mode
 ```
 
@@ -69,6 +69,9 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | Horizon interpolation | `lib/horizon.ts` |
 | Single-body visibility diagnostic | `lib/visibility.ts` |
 | Report/ranking used by `/sky` | `lib/recommendations.ts`, `lib/recommendationModel.ts` |
+| Six-hour planning windows | `lib/observingWindows.ts` |
+| Hourly forecast parsing/lookup | `lib/hourlyWeather.ts`, `hooks/useHourlyWeather.ts` |
+| Saved observing list | `lib/observingList.ts`, `hooks/useSavedTargets.ts` |
 | Sun/twilight, Moon, airmass, weather | `lib/observingConditions.ts` |
 | Angular size + mean surface brightness | `lib/targetMetadata.ts` |
 | Telescope/eyepiece suitability | `lib/equipment.ts`, `data/telescopes.ts` |
@@ -104,7 +107,7 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | 3D scene / controls | `components/sky/SkyView3D.tsx`, `components/sky/SkyScene3D.tsx` |
 | Alt/az ↔ East–Up–South vectors | `lib/skyCoordinates.ts` |
 | Weather | `hooks/useCurrentWeather.ts`, `components/WeatherPanel.tsx` |
-| Recommendation cards/conditions/equipment UI | `components/recommendations/RecommendationCard.tsx`, `ConditionsPanel.tsx`, `TelescopeSelector.tsx` |
+| Recommendation cards/conditions/equipment UI | `components/recommendations/RecommendationCard.tsx`, `ConditionsPanel.tsx`, `TelescopeSelector.tsx`, `TimePreviewControl.tsx`, `SaveTargetButton.tsx` |
 | Domain types | `types/astronomy.ts` |
 
 Routes: `/` (landing), `/sky` (2D primary), `/sky/3d` (Phase 10 3D dome), `/recommendations`, `/telescopes`, `/objects/[id]`, `/test-astronomy`, `/test-horizon`, `/accuracy`.
@@ -138,6 +141,10 @@ Overall index: `100 × geometric × position × sky × lightPollution × moon ×
 - **Equipment**: aperture × field-framing × magnification suitability, floored at 0.1. Missing equipment contributes 1, `equipment.score = null`, and an explicit limitation. Keep it separate from geometry.
 
 Ratings: excellent ≥75, good ≥55, fair ≥35, poor >0, unobservable 0. The Sun above the horizon is forced to 0 with a certified-filter warning. Category scores are per-factor percentages. `buildRecommendationCategories` owns best-now/planetary/deep-sky/equipment/upcoming/blocked grouping and omits empty categories.
+
+`buildObservingWindows` sweeps the next six hours at ten-minute steps and calls the same `assessTarget` per sample (Sun/Moon recomputed; Bortle held constant), returning each object's best contiguous usable window. Weather comes from `options.weatherAt(time)` when the page supplies the hourly Open-Meteo grid and otherwise falls back to current conditions; times outside the grid must return `null` rather than an extrapolated value. It is a time sweep, not a second score. Label windows approximate, not a forecast. The `/sky` preview scrubber reuses the same report and sweep at a later reference time (up to six hours, ten-minute steps) and takes weather from the hourly grid for that hour, falling back to current conditions with a visible disclosure.
+
+The saved observing list (`lib/observingList.ts`, `hooks/useSavedTargets.ts`) stores ids and save timestamps only. Never persist scores, statuses, or explanations; validate stored ids against the catalog on load and recompute everything from the current report.
 
 The legacy `analyzeHorizonVisibility` still has its own single-body formula for `/test-astronomy`: `round(100 · altitudeFactor · darknessFactor · lightPollutionFactor · clearanceFactor)` with a hard geometric zero. Do not wire it back into `/sky`.
 
@@ -192,7 +199,7 @@ Tests pin the 7/10 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2
 ## Verification expectations
 
 - Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint currently exits non-zero on four pre-existing `react-hooks/set-state-in-effect` errors in the hydration effects (`ObservatoryContext`, `LocationSelector`, `/sky`) and three data-URL `<img>` warnings; do not silence them with suppressions or config downgrades. Keep new effects below that count (the recommendation/weather/3D work did).
-- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, and `/sky/3d?target=<id>` opening the target card with a selected ring. The current 300 tests do not cover the DOM or WebGL.
+- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, and `/sky/3d?target=<id>` opening the target card with a selected ring. The current 330 tests do not cover the DOM or WebGL.
 - For page/component changes, load the route against `npm run dev` (or `npm run build` + `npm start`) and check for the Next error overlay / "Application error" in the HTML. All routes currently render, and unknown object ids return the 404 page.
 - For `/sky/3d`, verify the WebGL context and drag/reset behaviour in a real browser; headless Chrome needs SwiftShader flags (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`). Also confirm `/sky` still loads **no** chunk containing Three.
 - The heavy paths (`/test-horizon`, the first scan) download the SegFormer model from the Hugging Face CDN; a sandbox without network will fail there and that failure is expected, not a regression.
