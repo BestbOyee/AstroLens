@@ -2,73 +2,33 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 
-type Telescope = {
-  id: string;
-  name: string;
-  type: "Refractor" | "Reflector" | "Dobsonian" | "Catadioptric";
-  apertureMm: number;
-  focalLengthMm: number;
-  mount: string;
-  description: string;
-  strengths: string[];
-};
-
-const telescopes: Telescope[] = [
-  {
-    id: "starter-refractor",
-    name: "Starter Refractor",
-    type: "Refractor",
-    apertureMm: 70,
-    focalLengthMm: 400,
-    mount: "Alt-azimuth",
-    description:
-      "A compact beginner telescope suited to the Moon, bright planets, and wide star fields.",
-    strengths: ["Moon", "Bright planets", "Wide star fields"],
-  },
-  {
-    id: "classic-reflector",
-    name: "Classic Reflector",
-    type: "Reflector",
-    apertureMm: 130,
-    focalLengthMm: 650,
-    mount: "Alt-azimuth",
-    description:
-      "A versatile telescope with more light-gathering ability for planets and brighter deep-sky objects.",
-    strengths: ["Planets", "Star clusters", "Bright nebulae"],
-  },
-  {
-    id: "dobsonian-8",
-    name: "8-inch Dobsonian",
-    type: "Dobsonian",
-    apertureMm: 203,
-    focalLengthMm: 1200,
-    mount: "Dobsonian",
-    description:
-      "A large-aperture visual telescope well suited to lunar, planetary, and deep-sky observing.",
-    strengths: ["Galaxies", "Nebulae", "Globular clusters"],
-  },
-  {
-    id: "compact-catadioptric",
-    name: "Compact Catadioptric",
-    type: "Catadioptric",
-    apertureMm: 127,
-    focalLengthMm: 1500,
-    mount: "Alt-azimuth",
-    description:
-      "A compact, long-focal-length telescope suited to detailed lunar and planetary viewing.",
-    strengths: ["Moon", "Planets", "Double stars"],
-  },
-];
+import {
+  TELESCOPES as telescopes,
+  getEyepiece,
+  getMagnification,
+  getTrueFieldOfViewDegrees,
+} from "@/data/telescopes";
+import { useObservatory } from "@/context/ObservatoryContext";
+import type { Telescope } from "@/types/astronomy";
 
 function formatNumber(value: number): string {
   return value.toLocaleString("en-US");
 }
 
 export default function TelescopesPage() {
+  const {
+    telescopeId,
+    setTelescopeId,
+    eyepieceId,
+  } = useObservatory();
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState(telescopes[0].id);
+  const [selectedId, setSelectedId] = useState(
+    telescopeId ?? telescopes[0].id,
+  );
   const [comparisonId, setComparisonId] = useState(telescopes[2].id);
+  const activeEyepiece = getEyepiece(eyepieceId);
 
   const filteredTelescopes = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -96,6 +56,14 @@ export default function TelescopesPage() {
   const comparison =
     telescopes.find((telescope) => telescope.id === comparisonId) ??
     telescopes[2];
+  const selectedMagnification =
+    activeEyepiece !== null
+      ? getMagnification(selected, activeEyepiece)
+      : null;
+  const selectedTrueField =
+    activeEyepiece !== null
+      ? getTrueFieldOfViewDegrees(selected, activeEyepiece)
+      : null;
 
   function renderTelescopeDetails(telescope: Telescope) {
     return (
@@ -230,6 +198,33 @@ export default function TelescopesPage() {
 
           {renderTelescopeDetails(selected)}
 
+          <div className="mt-5 rounded-lg border border-slate-700 bg-slate-950/50 p-4">
+            <p className="text-sm font-medium text-slate-300">
+              With the {activeEyepiece?.name ?? "selected"} eyepiece
+            </p>
+            <p className="mt-1 text-sm text-slate-400">
+              {selectedMagnification !== null && selectedTrueField !== null
+                ? `${selectedMagnification.toFixed(0)}× magnification · ${selectedTrueField.toFixed(2)}° estimated true field`
+                : "Select an eyepiece on the Sky page."}
+            </p>
+            <button
+              type="button"
+              onClick={() => setTelescopeId(selected.id)}
+              disabled={telescopeId === selected.id}
+              className="mt-3 min-h-11 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-500 disabled:cursor-default disabled:bg-slate-700 disabled:text-slate-300"
+            >
+              {telescopeId === selected.id
+                ? "Selected for recommendations"
+                : "Use for recommendations"}
+            </button>{" "}
+            <Link
+              href="/sky"
+              className="ml-2 inline-flex min-h-11 items-center text-sm font-medium text-sky-300 underline underline-offset-2 hover:text-sky-200"
+            >
+              View ranked targets
+            </Link>
+          </div>
+
           <div className="mt-5">
             <p className="mb-2 text-sm font-medium text-slate-300">
               Well-suited targets
@@ -323,10 +318,11 @@ export default function TelescopesPage() {
         </section>
 
         <p className="text-xs leading-5 text-slate-500">
-          This catalog uses representative telescope configurations for
-          exploration, not verified listings for specific products. Actual
-          performance depends on optics, eyepieces, sky conditions, and
-          observing experience.
+          This catalog uses representative telescope and eyepiece
+          configurations for exploration, not verified listings for specific
+          products. The estimated true field assumes a 52° apparent field for
+          the eyepiece. Actual performance depends on optics, sky conditions,
+          and observing experience.
         </p>
       </div>
     </main>

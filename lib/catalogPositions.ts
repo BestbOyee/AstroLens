@@ -12,7 +12,7 @@ import {
   getDeepSkyPosition,
 } from "@/lib/astronomy";
 
-function getAstronomyBody(
+export function getAstronomyBody(
   bodyName: string
 ): Astronomy.Body | null {
   const supportedBodies: Record<string, Astronomy.Body> = {
@@ -58,6 +58,7 @@ export function getSolarSystemPositions(
   date: Date = new Date()
 ): PositionedObject[] {
   return objects
+    .filter((object) => object.body !== undefined)
     .map((object) =>
       getCatalogObjectPosition(object, location, date)
     )
@@ -72,30 +73,52 @@ export function getDeepSkyPositions(
   date: Date = new Date()
 ): PositionedObject[] {
   return objects
-    .map((object) => {
-      if (
-        object.rightAscension === undefined ||
-        object.declination === undefined
-      ) {
-        return null;
-      }
-
-      const position = getDeepSkyPosition(
-        object.rightAscension,
-        object.declination,
-        location,
-        date
-      );
-
-      return {
-        ...object,
-        position,
-        isAboveHorizon: position.altitude > 0,
-      };
-    })
+    .filter(
+      (object) =>
+        object.rightAscension !== undefined &&
+        object.declination !== undefined,
+    )
+    .map((object) => getDeepSkyPositionedObject(object, location, date))
     .filter(
       (object): object is PositionedObject => object !== null
     );
+}
+
+export function getDeepSkyPositionedObject(
+  object: AstronomicalObject,
+  location: ObserverLocation,
+  date: Date = new Date()
+): PositionedObject | null {
+  if (
+    object.rightAscension === undefined ||
+    object.declination === undefined
+  ) {
+    return null;
+  }
+
+  const position = getDeepSkyPosition(
+    object.rightAscension,
+    object.declination,
+    location,
+    date
+  );
+
+  return {
+    ...object,
+    position,
+    isAboveHorizon: position.altitude > 0,
+  };
+}
+
+/** Position one catalog object through the same body/deep-sky dispatch. */
+export function getPositionedCatalogObject(
+  object: AstronomicalObject,
+  location: ObserverLocation,
+  date: Date = new Date()
+): PositionedObject | null {
+  return object.body
+    ? getCatalogObjectPosition(object, location, date)
+    : getDeepSkyPositionedObject(object, location, date);
 }
 
 export function getCatalogPositions(
@@ -103,8 +126,9 @@ export function getCatalogPositions(
   location: ObserverLocation,
   date: Date = new Date()
 ): PositionedObject[] {
-  return [
-    ...getSolarSystemPositions(objects, location, date),
-    ...getDeepSkyPositions(objects, location, date),
-  ];
+  return objects
+    .map((object) => getPositionedCatalogObject(object, location, date))
+    .filter(
+      (object): object is PositionedObject => object !== null
+    );
 }

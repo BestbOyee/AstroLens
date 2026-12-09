@@ -1,6 +1,6 @@
 # AstroLens
 
-AstroLens tells an observer **what they can realistically see from where they are standing right now**. It combines your location, a measured horizon profile, Sun/twilight geometry, Bortle light pollution, and live cloud cover into a 0–100 observing-suitability score for every object in the catalog.
+AstroLens tells an observer **what they can realistically see from where they are standing right now**. It combines your location, a measured horizon profile, Sun/twilight geometry, Bortle light pollution, live weather, lunar interference, and the selected telescope and eyepiece into a transparent 0–100 comparative suitability index for every object in the catalog.
 
 Everything — astronomy math, image segmentation, persistence — runs in the browser. There are no API routes, no database, no auth, and no environment variables.
 
@@ -18,7 +18,7 @@ npm run dev        # Next.js dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (266 tests)
+npm run test:run   # Vitest, one pass (300 tests)
 npm test           # Vitest watch mode
 ```
 
@@ -26,9 +26,10 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 
 ## Features
 
-- **Ranked recommendations** (`/sky`) with a sky chart, weather adjustment, and per-object reasons.
+- **Explainable recommendations** (`/sky`): one evaluation pipeline combines geometric visibility, altitude/airmass, twilight, weather, Bortle class and surface brightness, object-dependent lunar interference, transit timing, and telescope/eyepiece framing. Cards show category scores, positive factors, limitations, and a generated "Why this target?" explanation; results are grouped into best now, planetary, deep-sky, equipment-specific, and blocked/poorly positioned categories. Geometric blockage is a hard zero, and the index is explicitly comparative, not a probability.
+- **Recommendation-to-3D handoff**: every visible recommendation links to `/sky/3d?target=<id>`; the dome starts aimed at that target, selects it, opens its details card, and draws a gold selection ring.
 - **3D sky dome** (`/sky/3d`): a lazy-loaded WebGL view in a right-handed East–Up–South frame, with drag-to-look, pinch/scroll zoom, tappable catalog objects and named stars with an in-dome details card, a keyboard-reachable object-and-star finder that centres the dome, optional bright-star and constellation names, and a ±12-hour time preview — no auto-rotation. A single-draw-call point field sizes stars by apparent magnitude; target symbols identify planets, moons, galaxies, nebulae, clusters, and the Sun, in muted green when clear of your measured horizon and muted red when blocked. The 30° altitude/azimuth grid and all camera/layer controls sit below the dome, and the measured skyline is a continuous silhouette whose top edge shows measured, interpolated, and wide-gap directions. The 143-star catalog covers bright IAU-named stars to V ≤ 3.0 plus four constellation-chain stars, so naked-eye patterns are visible without simulated stars.
-- **Observer profile** (`/recommendations`): location, Bortle class, generated weather, saved observing sites.
+- **Observer profile** (`/recommendations`): location, Bortle class, telescope and eyepiece, generated weather, saved observing sites.
 - **24-sector horizon scan**: guided camera sweep with live compass, automatic capture, and background analysis; individual directions can be rescanned when the surroundings change.
 - **SegFormer sky segmentation** in the browser, fused with a colour heuristic; agreement raises confidence, and a failed detection is never treated as open sky.
 - **Camera calibration** for real altitudes: three daylight horizon references give a vertical FOV and pitch offset, so a detected skyline row becomes a physical angle with an uncertainty.
@@ -45,7 +46,7 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 | `/sky` | Ranked recommendations and sky chart |
 | `/sky/3d` | Interactive 3D dome with cardinal directions, stars, optional bright-star and constellation names, constellation lines, tappable blocked-horizon objects and named stars, the measured-horizon silhouette, a relative time preview, and an optional 30° altitude/azimuth grid (falls back to the 2D chart without WebGL) |
 | `/recommendations` | Observing profile, weather, horizon scanner and review, manual horizon, saved sites |
-| `/telescopes` | Telescope configurations with detail and comparison |
+| `/telescopes` | Representative telescope/eyepiece profiles with detail, comparison, and "Use for recommendations" |
 | `/objects/[id]` | Object detail (statically generated for every catalog entry) |
 | `/test-astronomy` | Fixed-scenario engine check with live recalculation |
 | `/test-horizon` | Debug view of SegFormer masks and extracted boundaries on sample photos |
@@ -68,4 +69,4 @@ The dataset lives at `public/test-images/accuracy-dataset.json` and currently sh
 
 ## Tests
 
-Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, the shared sky scene, the 3D catalog-object layer, the measured-horizon silhouette, the relative time preview, the altitude/azimuth grid, bright-star and constellation label selection, bright-star catalog validation, 3D object/star search, star-target derivation, camera focus, and the 3D coordinate transform (266 tests). Dome picking for named stars is verified in a real browser, not in Vitest. UI behaviour is verified through pure helpers and dedicated browser routes; there is no DOM test environment.
+Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, the recommendation model and categories, Sun/Moon/weather/airmass calculations, surface brightness, equipment and field-of-view suitability, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, the shared sky scene, the 3D catalog-object layer, the measured-horizon silhouette, the relative time preview, the altitude/azimuth grid, bright-star and constellation label selection, bright-star catalog validation, 3D object/star search, star-target derivation, camera focus, and the 3D coordinate transform (300 tests). Recommendation UI, weather-failure behavior, mobile layout, and the 3D deep link are verified in headless Chrome; they have no DOM test environment.

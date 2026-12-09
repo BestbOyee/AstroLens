@@ -31,7 +31,7 @@ Before the final response, run one reporting pass. If candidates remain, from th
 
 # AstroLens — Agent Guide
 
-AstroLens is a mobile-first Next.js 16 web app that tells an observer **what they can realistically see from where they are standing right now**. It fuses observer location, a user-measured horizon profile, Sun/twilight geometry, Bortle light pollution, and live cloud cover into a 0–100 observing-suitability score per catalog object. Everything — astronomy math, image segmentation, persistence — runs in the browser. There are no API routes, server actions, database, auth, or environment variables.
+AstroLens is a mobile-first Next.js 16 web app that tells an observer **what they can realistically see from where they are standing right now**. One explainable pipeline fuses observer location, a user-measured horizon profile, Sun/twilight geometry, airmass, Bortle light pollution, live weather, lunar interference, and the selected telescope/eyepiece into a 0–100 comparative suitability index per catalog object. Everything — astronomy math, image segmentation, persistence — runs in the browser. There are no API routes, server actions, database, auth, or environment variables.
 
 Read `architecture.md` for the full design, formulas, route table, and known issues. This file is the working guide.
 
@@ -42,7 +42,7 @@ npm run dev        # Next.js 16 dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (266 tests, ~1.3s)
+npm run test:run   # Vitest, one pass (300 tests, ~1.3s)
 npm test           # Vitest watch mode
 ```
 
@@ -67,8 +67,12 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | Shared observer state + localStorage | `context/ObservatoryContext.tsx` |
 | Alt/az math | `lib/astronomy.ts`, `lib/catalogPositions.ts` |
 | Horizon interpolation | `lib/horizon.ts` |
-| Visibility score + reasons | `lib/visibility.ts` |
-| Ranking used by `/sky` | `lib/recommendations.ts` |
+| Single-body visibility diagnostic | `lib/visibility.ts` |
+| Report/ranking used by `/sky` | `lib/recommendations.ts`, `lib/recommendationModel.ts` |
+| Sun/twilight, Moon, airmass, weather | `lib/observingConditions.ts` |
+| Angular size + mean surface brightness | `lib/targetMetadata.ts` |
+| Telescope/eyepiece suitability | `lib/equipment.ts`, `data/telescopes.ts` |
+| Recommendation categories | `lib/recommendationCategories.ts` |
 | Bortle → darkness factor | `lib/lightPollution.ts` |
 | Per-object visibility profiles | `lib/objectProfiles.ts` |
 | Catalog | `data/objects.ts` |
@@ -100,6 +104,7 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | 3D scene / controls | `components/sky/SkyView3D.tsx`, `components/sky/SkyScene3D.tsx` |
 | Alt/az ↔ East–Up–South vectors | `lib/skyCoordinates.ts` |
 | Weather | `hooks/useCurrentWeather.ts`, `components/WeatherPanel.tsx` |
+| Recommendation cards/conditions/equipment UI | `components/recommendations/RecommendationCard.tsx`, `ConditionsPanel.tsx`, `TelescopeSelector.tsx` |
 | Domain types | `types/astronomy.ts` |
 
 Routes: `/` (landing), `/sky` (2D primary), `/sky/3d` (Phase 10 3D dome), `/recommendations`, `/telescopes`, `/objects/[id]`, `/test-astronomy`, `/test-horizon`, `/accuracy`.
@@ -115,29 +120,28 @@ The accuracy dataset currently ships **unlabeled**: no MAE, p90, false-obstructi
 - **Bortle class**: integer `1–9` only; `getLightPollutionFactor` and the context validator both reject anything else.
 - **A detected row is image-relative until the camera is calibrated.** A physical altitude exists only through `lib/cameraCalibration.ts` (calibrated vertical FOV + sensor pitch offset + pinhole projection). Never assume a field of view, and never feed an uncalibrated angle to a `HorizonProfile`.
 - **Failed detection is never open sky and never has an altitude.** `open-sky` means no obstruction; `failed` means unknown. Calibrated altitudes are estimates with an uncertainty and need observer review before saving.
-- **Geometric visibility ≠ score.** `analyzeHorizonVisibility` returning `visible: true` only means the object clears the modeled obstruction; daylight or light pollution can still drive the score near zero.
+- **Geometric visibility ≠ score.** In the report, `below-horizon` and `blocked` are hard gates; `low` and `favorable` only mean the object clears geometry and can still score poorly from daylight, weather, Moon, light pollution, or equipment. `analyzeHorizonVisibility` keeps the same distinction for the legacy diagnostic.
 - **An empty `HorizonProfile` means a clear horizon** (altitude 0 everywhere), not "unknown".
 - **Interpolated altitudes are not measurements.** Only observer-recorded points (manual or accepted from review) carry `measurement`; `estimateHorizonAltitude` labels its source, and gaps wider than 45° are bounded by the higher neighbouring obstruction rather than interpolated. Never attach provenance to an interpolated value, and never invent an uncertainty for a manual entry that was not calibrated.
 
 ## Scoring model (keep tests in sync if you touch it)
 
-`analyzeHorizonVisibility` (solar-system bodies):
-`score = round(100 · altitudeFactor · darknessFactor · lightPollutionFactor · clearanceFactor)`, with hard `score: 0` when altitude ≤ 0 or the obstruction is not cleared.
+`evaluateObservingReport` is the single pipeline for `/sky`. It positions the catalog once, computes Sun/Moon/weather once, evaluates every object (including below-horizon and blocked ones), and attaches transit/motion and equipment context. `getObservingRecommendations` is a filtered, sorted wrapper; do not add a second scoring path.
 
-- `clearanceFactor = 0.5 + 0.5·clamp(clearance/15, 0, 1)`
-- `altitudeFactor = clamp((alt − minimumUsefulAltitude)/max(30 − minimumUsefulAltitude, 1), 0, 1)`
-- `darknessFactor`: Sun ≥ 0° → `0.15`; Sun ≤ −18° → `1`; else `0.15 + |sunAlt|/18 · 0.85`
-- `base = 1 − ((bortle−1)/8)·0.8`; `lightPollutionFactor = 1 − (1 − base)·sensitivity`
+Overall index: `100 × geometric × position × sky × lightPollution × moon × equipment`. It is a comparative heuristic, never a probability.
 
-`getObservingRecommendations` adds:
-- a 2° clearance margin above the local obstruction;
-- its own deep-sky branch (preferred altitude, sensitivity-weighted Bortle factor, clearance/15);
-- a modest magnitude factor for non-deep-sky objects: `clamp(1 − max(0, mag)·0.05, 0.5, 1)`;
-- descending score sort.
+- **Geometric** hard-zero below the mathematical horizon or at/below the measured obstruction. Above it: `0.15–0.7` when clearance < 5° or altitude is below the type's preferred minimum, `0.7–1` when favorable.
+- **Position**: `clamp(1.15 / airmass, 0.15, 1)` with Kasten–Young airmass.
+- **Sky**: `clamp(sun.darknessFactor × weather.factor, 0.02, 1)`. Weather combines cloud (`max(0.03, (1 − cloud/100)^0.75)`), humidity, wind, and model visibility. Missing weather contributes 1 and an explicit limitation.
+- **Light pollution**: `1 − (1 − BortleBase)·sensitivity`; extended objects with derived mean surface brightness >20 mag/arcsec² also get `1 − 0.25·clamp((SB−20)/3, 0, 1)`, floored at 0.05. Never use integrated magnitude alone for deep-sky visibility.
+- **Moon**: `1 − 0.8·illumination·sensitivity·max(0, 1 − separation/120)·(0.35 + 0.65·clamp(MoonAlt/40, 0, 1))`, floored at 0.2. Sensitivity: galaxy 0.9, nebula 0.85, cluster 0.55, star 0.25, planet 0.15, Moon 0. No penalty when the Moon is below the horizon, new, or the target.
+- **Equipment**: aperture × field-framing × magnification suitability, floored at 0.1. Missing equipment contributes 1, `equipment.score = null`, and an explicit limitation. Keep it separate from geometry.
 
-`/sky` then multiplies by `cloudFactor = max(0.15, 1 − cloudCover/100 · 0.85)` when weather is available, and appends the weather reason.
+Ratings: excellent ≥75, good ≥55, fair ≥35, poor >0, unobservable 0. The Sun above the horizon is forced to 0 with a certified-filter warning. Category scores are per-factor percentages. `buildRecommendationCategories` owns best-now/planetary/deep-sky/equipment/upcoming/blocked grouping and omits empty categories.
 
-Tests currently pin counts (7 solar-system, 10 total), Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2), horizon interpolation including 0°/360° wraparound, descending ordering, and reason presence. Update tests when semantics legitimately change; never weaken them to make a change pass.
+The legacy `analyzeHorizonVisibility` still has its own single-body formula for `/test-astronomy`: `round(100 · altitudeFactor · darknessFactor · lightPollutionFactor · clearanceFactor)` with a hard geometric zero. Do not wire it back into `/sky`.
+
+Tests pin the 7/10 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2), horizon interpolation including 0°/360° wraparound, hard geometric gates, weather/Moon/equipment monotonicity, missing-weather behavior, descending ordering, and category contents. Update tests when semantics legitimately change; never weaken them to make a change pass.
 
 ## Scanner invariants
 
@@ -179,15 +183,16 @@ Tests currently pin counts (7 solar-system, 10 total), Bortle factors (1 → 1, 
 
 ## State and storage
 
-- `localStorage["astrolens-observatory-settings"]` — `{ location, horizon, bortleClass }`, written by `ObservatoryContext` after its initial load.
+- `localStorage["astrolens-observatory-settings"]` — `{ location, horizon, bortleClass, telescopeId, eyepieceId }`, written by `ObservatoryContext` after its initial load. Validate equipment ids against `data/telescopes.ts` and fall back per-field.
 - `localStorage["astrolens-saved-locations"]` — validated array of `{ id, name, latitude, longitude, elevation }`.
 - `localStorage["astrolens-camera-calibration"]` — `CameraCalibration` v1; parsed/validated by `lib/cameraCalibration.ts#parseCameraCalibration` and exposed through `useCameraCalibration` (`useSyncExternalStore`, so hydration is safe). Reject unknown versions or a changed capture aspect ratio.
-- Defaults: NYC `40.7128, −74.006, 10 m`, empty horizon, Bortle 6.
+- Defaults: NYC `40.7128, −74.006, 10 m`, empty horizon, Bortle 6, naked eye (`telescopeId: null`), 25 mm eyepiece.
 - Every localStorage read is defensive; follow that pattern for any new persisted shape. Add a field ⇒ validate it on load and fall back per-field, never wipe the whole record.
 
 ## Verification expectations
 
-- Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint currently exits non-zero on four pre-existing `react-hooks/set-state-in-effect` errors in the hydration effects (`ObservatoryContext`, `LocationSelector`, `/sky`) and three data-URL `<img>` warnings; do not silence them with suppressions or config downgrades.
+- Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint currently exits non-zero on four pre-existing `react-hooks/set-state-in-effect` errors in the hydration effects (`ObservatoryContext`, `LocationSelector`, `/sky`) and three data-URL `<img>` warnings; do not silence them with suppressions or config downgrades. Keep new effects below that count (the recommendation/weather/3D work did).
+- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, and `/sky/3d?target=<id>` opening the target card with a selected ring. The current 300 tests do not cover the DOM or WebGL.
 - For page/component changes, load the route against `npm run dev` (or `npm run build` + `npm start`) and check for the Next error overlay / "Application error" in the HTML. All routes currently render, and unknown object ids return the 404 page.
 - For `/sky/3d`, verify the WebGL context and drag/reset behaviour in a real browser; headless Chrome needs SwiftShader flags (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`). Also confirm `/sky` still loads **no** chunk containing Three.
 - The heavy paths (`/test-horizon`, the first scan) download the SegFormer model from the Hugging Face CDN; a sandbox without network will fail there and that failure is expected, not a regression.
@@ -197,15 +202,15 @@ Tests currently pin counts (7 solar-system, 10 total), Bortle factors (1 → 1, 
 
 - **Next 16 `params` is a Promise.** `app/objects/[id]/page.tsx` uses `const { id } = await params` and types `params` as `Promise<{ id: string }>`. Do not destructure it synchronously in new dynamic routes.
 
-1. **Eight 0-byte placeholder files** are committed (`components/{HorizonProfile,ObjectCard,RecommendationList,TelescopeSelector,VisibilityScore}.tsx`, `data/{constellations,telescopes}.ts`, `lib/weather.ts`). Don't assume they export anything.
-2. **`lib/deepSky.ts` is dead duplicate logic**; prefer `lib/catalogPositions.ts` / `lib/astronomy.ts`.
-3. **Telescope data is static and local to `app/telescopes/page.tsx`** — the `Telescope` interface in `types/astronomy.ts` is unused and shaped differently.
+1. **Seven 0-byte placeholder files** are committed (`components/{HorizonProfile,ObjectCard,RecommendationList,TelescopeSelector,VisibilityScore}.tsx`, `data/constellations.ts`, `lib/weather.ts`). Don't assume they export anything. The real selector is `components/recommendations/TelescopeSelector.tsx`.
+2. **`lib/deepSky.ts` is dead duplicate logic**; prefer `lib/catalogPositions.ts` / `lib/astronomy.ts`. `types/astronomy.ts` also retains older `WeatherConditions`/`VisibilityResult` shapes used only by legacy diagnostics.
+3. **Recommendation scores and equipment are illustrative heuristics.** Never present the 0–100 index as a probability. Surface brightness is derived from integrated magnitude and published size for M31/M42/M45 only; telescope/eyepiece profiles are representative, and the 52° apparent field is an approximation. Weather is an Open-Meteo model forecast, not an on-site measurement. Keep measured, estimated, and heuristic language distinct.
 4. **Theme is inconsistent by design-in-progress**: `/`, `/telescopes`, `/test-astronomy` are permanently dark; `/sky`, `/recommendations`, `/test-horizon` use light/dark adaptive Tailwind classes. Match the page you are editing rather than unifying palettes unasked.
 5. **Open-sky and fusion thresholds are heuristic**: the 85%/97% coverage cutoffs and 12/25-point agreement tolerances are tuned on synthetic scenes. Re-tune against annotated real photographs (clouds, night skies, reflective buildings) before treating them as calibrated.
 6. **Camera calibration has model limits**: it assumes a pinhole lens (no distortion), a level roll while recording references, a visible true horizon, and a linear tilt sensor. The 16:9 capture is a centre crop, so the solved FOV is the crop's FOV, not the sensor's. Altitude uncertainty (sensor + reference check + boundary spread + roll) is heuristic, not a statistical interval. Night captures and very wide lenses are still usable but less accurate.
 7. **Review acceptance has no undo.** Saving merges accepted values and clears the scan frames; there is no revision history or in-app undo (the horizon can still be edited manually). The confirmation gate covers unresolved flags only, not whether an accepted calibrated altitude is correct. The displayed uncertainty remains an estimate.
 8. **Lint debt is real but not a quick fix**: four `react-hooks/set-state-in-effect` errors come from the intentional "SSR defaults → hydrate client-only values in an effect" pattern, and data-URL previews use `<img>` deliberately. Fixing the effects means redesigning client state hydration, so treat it as its own task rather than a drive-by change.
-9. **The 3D sky is intentionally incomplete.** `/sky/3d` has a dome, horizon ring, cardinal labels, a magnitude-scaled star field, optional bright-star and constellation names, constellation lines, category-specific target markers in clear/blocked colors with an in-dome details card and a Center action, a keyboard-reachable finder for catalog objects and named stars, direct dome selection for named stars, a measured-horizon silhouette, layer/camera controls below the dome, a relative time preview, and an optional 30° altitude/azimuth grid, but no time animation. The time preview is not saved and does not change the observer profile. The silhouette is an angular sampled surface, not a 3D reconstruction, and uncertainty is only shown at recorded directions. Its object layer deliberately shows all catalog objects, while `SkyMap` shows recommendations only. The star catalog is a 143-star bright set (IAU-named stars to V ≤ 3.0 plus four constellation-chain stars, with Navi from Hipparcos); do not simulate missing stars.
+9. **The 3D sky is intentionally incomplete.** `/sky/3d` has a dome, horizon ring, cardinal labels, a magnitude-scaled star field, optional bright-star and constellation names, constellation lines, category-specific target markers in clear/blocked colors with an in-dome details card and a Center action, a keyboard-reachable finder for catalog objects and named stars, direct dome selection for named stars, a measured-horizon silhouette, layer/camera controls below the dome, a relative time preview, and an optional 30° altitude/azimuth grid, but no time animation. Recommendation links use `/sky/3d?target=<id>` to aim the initial camera, select the target, open its card, and draw a gold ring; a target below the horizon has no scene entry, so its row must not link. The time preview is not saved and does not change the observer profile. The silhouette is an angular sampled surface, not a 3D reconstruction, and uncertainty is only shown at recorded directions. Its object layer deliberately shows all catalog objects, while `SkyMap` shows recommendations only. The star catalog is a 143-star bright set (IAU-named stars to V ≤ 3.0 plus four constellation-chain stars, with Navi from Hipparcos); do not simulate missing stars.
 
 ## Style
 

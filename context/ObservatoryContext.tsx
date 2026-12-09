@@ -14,6 +14,12 @@ import type {
   ObserverLocation,
 } from "@/types/astronomy";
 
+import {
+  DEFAULT_EYEPIECE_ID,
+  DEFAULT_TELESCOPE_ID,
+  isKnownEyepieceId,
+  isKnownTelescopeId,
+} from "@/data/telescopes";
 import { parseHorizonProfile } from "@/lib/horizonMeasurements";
 
 interface ObservatoryContextValue {
@@ -23,12 +29,18 @@ interface ObservatoryContextValue {
   setHorizon: (horizon: HorizonProfile) => void;
   bortleClass: number;
   setBortleClass: (level: number) => void;
+  telescopeId: string | null;
+  setTelescopeId: (id: string | null) => void;
+  eyepieceId: string;
+  setEyepieceId: (id: string) => void;
 }
 
 interface StoredObservatorySettings {
   location?: unknown;
   horizon?: unknown;
   bortleClass?: unknown;
+  telescopeId?: unknown;
+  eyepieceId?: unknown;
 }
 
 const STORAGE_KEY = "astrolens-observatory-settings";
@@ -101,6 +113,14 @@ function loadBortleClass(value: unknown): number {
   return DEFAULT_BORTLE_CLASS;
 }
 
+function loadTelescopeId(value: unknown): string | null {
+  return isKnownTelescopeId(value) ? value : DEFAULT_TELESCOPE_ID;
+}
+
+function loadEyepieceId(value: unknown): string {
+  return isKnownEyepieceId(value) ? value : DEFAULT_EYEPIECE_ID;
+}
+
 export function ObservatoryProvider({
   children,
 }: {
@@ -114,6 +134,12 @@ export function ObservatoryProvider({
 
   const [bortleClass, setBortleClass] =
     useState(DEFAULT_BORTLE_CLASS);
+
+  const [telescopeId, setTelescopeId] = useState<string | null>(
+    DEFAULT_TELESCOPE_ID,
+  );
+
+  const [eyepieceId, setEyepieceId] = useState(DEFAULT_EYEPIECE_ID);
 
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
@@ -129,6 +155,8 @@ export function ObservatoryProvider({
           setLocation(loadLocation(parsed.location));
           setHorizon(parseHorizonProfile(parsed.horizon));
           setBortleClass(loadBortleClass(parsed.bortleClass));
+          setTelescopeId(loadTelescopeId(parsed.telescopeId));
+          setEyepieceId(loadEyepieceId(parsed.eyepieceId));
         }
       }
     } catch (error) {
@@ -151,6 +179,8 @@ export function ObservatoryProvider({
       location,
       horizon,
       bortleClass,
+      telescopeId,
+      eyepieceId,
     };
 
     try {
@@ -164,7 +194,14 @@ export function ObservatoryProvider({
         error
       );
     }
-  }, [location, horizon, bortleClass, settingsLoaded]);
+  }, [
+    location,
+    horizon,
+    bortleClass,
+    telescopeId,
+    eyepieceId,
+    settingsLoaded,
+  ]);
 
   return (
     <ObservatoryContext.Provider
@@ -175,6 +212,10 @@ export function ObservatoryProvider({
         setHorizon,
         bortleClass,
         setBortleClass,
+        telescopeId,
+        setTelescopeId,
+        eyepieceId,
+        setEyepieceId,
       }}
     >
       {children}

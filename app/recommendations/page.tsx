@@ -13,6 +13,7 @@ import { useObservatory } from "@/context/ObservatoryContext";
 import HorizonScanReview from "@/components/HorizonScanReview";
 import HorizonMeasurementPanel from "@/components/HorizonMeasurementPanel";
 import CameraCalibrationPanel from "@/components/CameraCalibrationPanel";
+import TelescopeSelector from "@/components/recommendations/TelescopeSelector";
 import { useCameraCalibration } from "@/hooks/useCameraCalibration";
 import { summarizeHorizonProvenance } from "@/lib/horizonMeasurements";
 import { mergeReviewedHorizonMeasurements } from "@/lib/horizonScanIntegration";
@@ -142,6 +143,8 @@ export default function RecommendationsPage() {
           </p>
         </div>
       </section>
+
+      <TelescopeSelector />
 
       <WeatherPanel
         weather={weather}

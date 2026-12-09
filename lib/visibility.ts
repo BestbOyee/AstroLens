@@ -10,16 +10,10 @@ import type {
 import { getBodyPosition } from "@/lib/astronomy";
 import { getHorizonAltitude } from "@/lib/horizon";
 import { getLightPollutionFactor } from "@/lib/lightPollution";
+import { getSunConditions } from "@/lib/observingConditions";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
-}
-
-function getDarknessFactor(sunAltitude: number): number {
-  if (sunAltitude >= 0) return 0.15;
-  if (sunAltitude <= -18) return 1;
-
-  return 0.15 + (Math.abs(sunAltitude) / 18) * 0.85;
 }
 
 export function analyzeHorizonVisibility(
@@ -82,16 +76,16 @@ export function analyzeHorizonVisibility(
   let darknessFactor = 1;
 
   if (body !== Astronomy.Body.Sun) {
-    const sunPosition = getBodyPosition(Astronomy.Body.Sun, location, date);
+    const sun = getSunConditions(location, date);
 
-    darknessFactor = getDarknessFactor(sunPosition.altitude);
+    darknessFactor = sun.darknessFactor;
 
-    if (sunPosition.altitude >= 0) {
+    if (sun.phase === "day") {
       reasons.push(
         "The Sun is above the horizon; daylight may hinder observing.",
       );
-    } else if (sunPosition.altitude > -18) {
-      reasons.push("Twilight may reduce visibility.");
+    } else if (sun.phase !== "night") {
+      reasons.push(`${sun.label} may reduce visibility.`);
     } else {
       reasons.push("The Sun is below astronomical twilight.");
     }

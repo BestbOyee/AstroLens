@@ -1,0 +1,396 @@
+import { getLightPollutionFactor } from "@/lib/lightPollution";
+import {
+  getAirmass,
+  type MoonInterference,
+  type SunConditions,
+  type WeatherAssessment,
+} from "@/lib/observingConditions";
+import type { EquipmentAssessment } from "@/lib/equipment";
+import {
+  getMeanSurfaceBrightness,
+  isExtendedObject,
+} from "@/lib/targetMetadata";
+import type {
+  AstronomicalObject,
+  VisibilityProfile,
+} from "@/types/astronomy";
+
+export type VisibilityStatus =
+  | "below-horizon"
+  | "blocked"
+  | "low"
+  | "favorable";
+
+export type RecommendationRating =
+  | "excellent"
+  | "good"
+  | "fair"
+  | "poor"
+  | "unobservable";
+
+export interface RecommendationCategoryScores {
+  geometric: number;
+  position: number;
+  sky: number;
+  lightPollution: number;
+  moon: number;
+  equipment: number | null;
+}
+
+export interface TargetAssessment {
+  visibilityStatus: VisibilityStatus;
+  observable: boolean;
+  score: number;
+  rating: RecommendationRating;
+  categoryScores: RecommendationCategoryScores;
+  positives: string[];
+  limitations: string[];
+  explanation: string;
+  mainLimitation: string | null;
+  surfaceBrightness: number | null;
+  safetyWarning: string | null;
+}
+
+export interface AssessTargetInput {
+  object: AstronomicalObject;
+  altitude: number;
+  obstructionAltitude: number;
+  profile: VisibilityProfile;
+  bortleClass: number;
+  sun: SunConditions;
+  weather: WeatherAssessment;
+  moon: MoonInterference;
+  equipment: EquipmentAssessment;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getGeometricAssessment(
+  altitude: number,
+  obstructionAltitude: number,
+  minimumUsefulAltitude: number,
+): {
+  status: VisibilityStatus;
+  factor: number;
+  clearance: number;
+  positives: string[];
+  limitations: string[];
+} {
+  if (altitude <= 0) {
+    return {
+      status: "below-horizon",
+      factor: 0,
+      clearance: altitude - obstructionAltitude,
+      positives: [],
+      limitations: ["The object is below the mathematical horizon."],
+    };
+  }
+
+  if (altitude <= obstructionAltitude) {
+    return {
+      status: "blocked",
+      factor: 0,
+      clearance: altitude - obstructionAltitude,
+      positives: [],
+      limitations: [
+        `The measured horizon reaches ${obstructionAltitude.toFixed(1)}° in this direction and blocks the object.`,
+      ],
+    };
+  }
+
+  const clearance = altitude - obstructionAltitude;
+  const tooLow = clearance < 5 || altitude < minimumUsefulAltitude;
+  const positives: string[] = [];
+  const limitations: string[] = [];
+
+  if (obstructionAltitude > 0) {
+    positives.push(
+      `Clears the measured horizon by ${clearance.toFixed(1)}°.`,
+    );
+  } else {
+    positives.push("Above the mathematical horizon.");
+  }
+
+  if (tooLow) {
+    if (clearance < 5) {
+      limitations.push(
+        `Only ${clearance.toFixed(1)}° above the obstruction; nearby trees, buildings, or haze may still interfere.`,
+      );
+    }
+    if (altitude < minimumUsefulAltitude) {
+      limitations.push(
+        `At ${altitude.toFixed(1)}°, it is below the ${minimumUsefulAltitude.toFixed(0)}° preferred minimum for this object type.`,
+      );
+    }
+  } else {
+    positives.push(
+      `At ${altitude.toFixed(1)}°, it is high enough for useful observing.`,
+    );
+  }
+
+  const factor = tooLow
+    ? clamp(0.15 + 0.55 * clamp(clearance / 10, 0, 1), 0.15, 0.7)
+    : clamp(
+        0.7 +
+          0.3 *
+            clamp((altitude - minimumUsefulAltitude) / 45, 0, 1),
+        0.7,
+        1,
+      );
+
+  return {
+    status: tooLow ? "low" : "favorable",
+    factor,
+    clearance,
+    positives,
+    limitations,
+  };
+}
+
+function getLightPollutionAssessment(
+  object: AstronomicalObject,
+  profile: VisibilityProfile,
+  bortleClass: number,
+  surfaceBrightness: number | null,
+): { factor: number; positive: string | null; limitation: string | null } {
+  const base = getLightPollutionFactor({ bortleClass });
+  const sensitivity = clamp(
+    object.lightPollutionSensitivity ?? profile.lightPollutionSensitivity,
+    0,
+    1,
+  );
+  const factorFromSensitivity = 1 - (1 - base) * sensitivity;
+
+  let surfaceBrightnessFactor = 1;
+  if (
+    isExtendedObject(object) &&
+    surfaceBrightness !== null &&
+    surfaceBrightness > 20
+  ) {
+    // Extended light is harder to separate from a bright sky. This is a soft
+    // penalty derived from the mean surface brightness, not a detectability
+    // threshold.
+    surfaceBrightnessFactor =
+      1 - 0.25 * clamp((surfaceBrightness - 20) / 3, 0, 1);
+  }
+
+  const factor = clamp(
+    factorFromSensitivity * surfaceBrightnessFactor,
+    0.05,
+    1,
+  );
+
+  if (factor < 0.55) {
+    return {
+      factor,
+      positive: null,
+      limitation:
+        surfaceBrightness !== null
+          ? `Bortle ${bortleClass} skies reduce contrast for this extended object (mean surface brightness ${surfaceBrightness.toFixed(1)} mag/arcsec²).`
+          : `Bortle ${bortleClass} skies reduce contrast for this target.`,
+    };
+  }
+
+  return {
+    factor,
+    positive: `Bortle ${bortleClass} light pollution affects this target only modestly.`,
+    limitation: null,
+  };
+}
+
+/**
+ * Transparent multiplicative suitability model.
+ *
+ * Overall index = 100 × geometric × position × sky × light-pollution × moon ×
+ * equipment. It is a comparative observing heuristic, not a probability that a
+ * target will be visible. Geometric blockage is a hard zero; every other term
+ * is a documented soft factor.
+ */
+export function assessTarget({
+  object,
+  altitude,
+  obstructionAltitude,
+  profile,
+  bortleClass,
+  sun,
+  weather,
+  moon,
+  equipment,
+}: AssessTargetInput): TargetAssessment {
+  const surfaceBrightness = getMeanSurfaceBrightness(object);
+  const geometric = getGeometricAssessment(
+    altitude,
+    obstructionAltitude,
+    profile.minimumUsefulAltitude,
+  );
+  const airmass = getAirmass(altitude);
+  const positionFactor =
+    airmass === Number.POSITIVE_INFINITY
+      ? 0
+      : clamp(1.15 / airmass, 0.15, 1);
+  const skyFactor = clamp(sun.darknessFactor * weather.factor, 0.02, 1);
+  const lightPollution = getLightPollutionAssessment(
+    object,
+    profile,
+    bortleClass,
+    surfaceBrightness,
+  );
+  const positives = [...geometric.positives];
+  const limitations = [...geometric.limitations];
+
+  if (geometric.status === "favorable") {
+    positives.push(
+      `Airmass ${airmass.toFixed(2)} keeps the atmospheric path relatively short.`,
+    );
+  } else if (geometric.status === "low") {
+    limitations.push(
+      `Airmass ${airmass.toFixed(2)} means a longer atmospheric path.`,
+    );
+  }
+
+  if (sun.phase === "night") {
+    positives.push("The Sun is below astronomical twilight.");
+  } else if (sun.phase === "astronomical-twilight") {
+    limitations.push("Astronomical twilight is still brightening the sky.");
+  } else {
+    limitations.push(
+      `${sun.label} limits contrast; the Sun is at ${sun.altitude.toFixed(1)}°.`,
+    );
+  }
+
+  if (weather.available) {
+    if (weather.positive) positives.push(weather.positive);
+    limitations.push(...weather.limitations);
+  } else {
+    limitations.push(...weather.limitations);
+  }
+
+  if (moon.positive) positives.push(moon.positive);
+  if (moon.limitation) limitations.push(moon.limitation);
+
+  if (lightPollution.positive) positives.push(lightPollution.positive);
+  if (lightPollution.limitation) limitations.push(lightPollution.limitation);
+
+  if (equipment.available) {
+    positives.push(...equipment.positives);
+    limitations.push(...equipment.limitations);
+  } else {
+    limitations.push(equipment.summary);
+  }
+
+  let safetyWarning: string | null = null;
+  if (object.id === "sun" && altitude > 0) {
+    safetyWarning =
+      "Never observe the Sun without a certified solar filter. Unfiltered sunlight can cause permanent eye damage.";
+    limitations.unshift(safetyWarning);
+  }
+
+  const rawScore =
+    100 *
+    geometric.factor *
+    positionFactor *
+    skyFactor *
+    lightPollution.factor *
+    moon.factor *
+    equipment.factor;
+  const score =
+    safetyWarning !== null
+      ? 0
+      : geometric.status === "below-horizon" ||
+          geometric.status === "blocked"
+        ? 0
+        : Math.round(clamp(rawScore, 0, 100));
+
+  const rating: RecommendationRating =
+    score === 0
+      ? "unobservable"
+      : score >= 75
+        ? "excellent"
+        : score >= 55
+          ? "good"
+          : score >= 35
+            ? "fair"
+            : "poor";
+
+  const explanation = getExplanation({
+    object,
+    rating,
+    status: geometric.status,
+    obstructionAltitude,
+    positives,
+    limitations,
+    safetyWarning,
+  });
+
+  return {
+    visibilityStatus: geometric.status,
+    observable:
+      geometric.status !== "below-horizon" &&
+      geometric.status !== "blocked" &&
+      safetyWarning === null,
+    score,
+    rating,
+    categoryScores: {
+      geometric: Math.round(geometric.factor * 100),
+      position: Math.round(positionFactor * 100),
+      sky: Math.round(skyFactor * 100),
+      lightPollution: Math.round(lightPollution.factor * 100),
+      moon: Math.round(moon.factor * 100),
+      equipment: equipment.score,
+    },
+    positives,
+    limitations,
+    explanation,
+    mainLimitation: limitations[0] ?? null,
+    surfaceBrightness,
+    safetyWarning,
+  };
+}
+
+function getExplanation({
+  object,
+  rating,
+  status,
+  obstructionAltitude,
+  positives,
+  limitations,
+  safetyWarning,
+}: {
+  object: AstronomicalObject;
+  rating: RecommendationRating;
+  status: VisibilityStatus;
+  obstructionAltitude: number;
+  positives: string[];
+  limitations: string[];
+  safetyWarning: string | null;
+}): string {
+  if (safetyWarning) {
+    return `${object.name} is above the horizon, but it is not a safe ordinary observing target without a certified solar filter.`;
+  }
+
+  if (status === "below-horizon") {
+    return `${object.name} is below the mathematical horizon and cannot be observed now.`;
+  }
+
+  if (status === "blocked") {
+    return `${object.name} is behind your measured horizon obstruction at ${obstructionAltitude.toFixed(1)}° and cannot be observed now.`;
+  }
+
+  const ratingLabel =
+    rating === "excellent"
+      ? "Excellent"
+      : rating === "good"
+        ? "Good"
+        : rating === "fair"
+          ? "Fair"
+          : "Poor";
+
+  const positive = positives[0] ?? "It is above the modeled horizon.";
+  const limitation = limitations[0];
+
+  return `${ratingLabel} target: ${positive}${
+    limitation ? ` Main limitation: ${limitation}` : ""
+  }`;
+}

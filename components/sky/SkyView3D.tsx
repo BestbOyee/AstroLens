@@ -69,7 +69,6 @@ function SceneInvalidator({ previewTime }: { previewTime: Date }) {
 export default function SkyView3D() {
   const { location, horizon } = useObservatory();
 
-  const [view, setView] = useState({ yaw: 0, pitch: 14 });
   const [fov, setFov] = useState(DEFAULT_FOV);
   const [now, setNow] = useState(() => new Date());
   const [timeShiftMinutes, setTimeShiftMinutes] = useState(0);
@@ -77,9 +76,11 @@ export default function SkyView3D() {
   const [showStarNames, setShowStarNames] = useState(false);
   const [showConstellationNames, setShowConstellationNames] =
     useState(false);
-  const [selectedTargetId, setSelectedTargetId] = useState<string | null>(
-    null,
-  );
+  const [deepLinkTargetId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+
+    return new URLSearchParams(window.location.search).get("target");
+  });
 
   const surfaceRef = useRef<HTMLDivElement>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
@@ -147,6 +148,21 @@ export default function SkyView3D() {
   const selectableTargets = useMemo(
     () => [...scene.targets, ...starTargets],
     [scene.targets, starTargets],
+  );
+
+  // A recommendation card hands off directly to the matching 3D target. The
+  // URL is read once, so the initial camera and card do not need a state sync
+  // effect after the scene has been positioned.
+  const initialTarget = deepLinkTargetId
+    ? selectableTargets.find((target) => target.id === deepLinkTargetId)
+    : undefined;
+  const [view, setView] = useState(() =>
+    initialTarget
+      ? focusViewOnTarget(initialTarget)
+      : { yaw: 0, pitch: 14 },
+  );
+  const [selectedTargetId, setSelectedTargetId] = useState<string | null>(
+    () => initialTarget?.id ?? null,
   );
 
   const blockedCount = scene.targets.filter(
@@ -362,6 +378,7 @@ export default function SkyView3D() {
             showGrid={showGrid}
             showStarNames={showStarNames}
             showConstellationNames={showConstellationNames}
+            selectedTargetId={selectedTargetId}
             onSelectTarget={selectTarget}
             onSelectStar={selectStar}
           />

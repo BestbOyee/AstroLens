@@ -35,6 +35,16 @@ export interface AstronomicalObject {
   // Fixed equatorial coordinates for deep-sky objects.
   rightAscension?: number; // Hours, from 0 to 24
   declination?: number; // Degrees, from -90 to +90
+
+  /**
+   * Published apparent angular dimensions in arcminutes. Optional because
+   * solar-system angular sizes vary and many catalog objects lack a reliable
+   * measured extent.
+   */
+  angularWidthArcminutes?: number;
+  angularHeightArcminutes?: number;
+  /** Where the angular dimensions came from, for display and review. */
+  angularSizeSource?: string;
 }
 
 
@@ -105,9 +115,11 @@ export interface HorizonProfile {
  */
 export interface WeatherConditions {
   cloudCover: number;
-  visibility: number;
+  /** Model visibility distance in kilometres, when the provider supplies it. */
+  visibilityKm?: number;
   humidity: number;
   temperature?: number;
+  windSpeedKmh?: number;
 }
 
 /**
@@ -116,20 +128,45 @@ export interface WeatherConditions {
 export interface MoonConditions {
   altitude: number;
   azimuth: number;
+  /** Illuminated fraction of the lunar disc, 0–1. */
   illumination: number;
   phase: string;
+  /** Ecliptic phase angle in degrees, 0 = new, 180 = full. */
+  phaseAngleDegrees: number;
 }
 
+export type TelescopeType =
+  | "Refractor"
+  | "Reflector"
+  | "Dobsonian"
+  | "Catadioptric";
+
 /**
- * Telescope specifications.
+ * A representative telescope configuration. These are illustrative profiles,
+ * not verified listings for specific commercial products.
  */
 export interface Telescope {
   id: string;
   name: string;
-  type: string;
-  aperture: number;
-  focalLength: number;
-  description?: string;
+  type: TelescopeType;
+  apertureMm: number;
+  focalLengthMm: number;
+  mount: string;
+  description: string;
+  strengths: string[];
+  representative: true;
+}
+
+/**
+ * A representative eyepiece. Apparent field of view is an approximation used
+ * only to estimate the true field; it is not a product specification.
+ */
+export interface Eyepiece {
+  id: string;
+  name: string;
+  focalLengthMm: number;
+  apparentFieldOfViewDegrees: number;
+  representative: true;
 }
 
 /**

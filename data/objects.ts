@@ -83,6 +83,11 @@ export const astronomicalObjects: AstronomicalObject[] = [
     lightPollutionSensitivity: 1,
     rightAscension: 0.712,
     declination: 41.27,
+    // Apparent dimensions from the Messier catalog (SEDS/Wikipedia); the
+    // integrated magnitude and these dimensions yield a mean surface brightness.
+    angularWidthArcminutes: 190,
+    angularHeightArcminutes: 60,
+    angularSizeSource: "Messier catalog (M31)",
   },
   {
     id: "orion-nebula",
@@ -95,6 +100,9 @@ export const astronomicalObjects: AstronomicalObject[] = [
     lightPollutionSensitivity: 0.9,
     rightAscension: 5.588,
     declination: -5.39,
+    angularWidthArcminutes: 85,
+    angularHeightArcminutes: 60,
+    angularSizeSource: "Messier catalog (M42)",
   },
   {
     id: "pleiades",
@@ -107,5 +115,8 @@ export const astronomicalObjects: AstronomicalObject[] = [
     lightPollutionSensitivity: 0.6,
     rightAscension: 3.783,
     declination: 24.12,
+    angularWidthArcminutes: 110,
+    angularHeightArcminutes: 110,
+    angularSizeSource: "Messier catalog (M45)",
   },
 ];

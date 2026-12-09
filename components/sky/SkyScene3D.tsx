@@ -75,6 +75,7 @@ interface SkyScene3DProps extends CameraOrientationProps {
   showGrid: boolean;
   showStarNames: boolean;
   showConstellationNames: boolean;
+  selectedTargetId: string | null;
   onSelectTarget: (id: string) => void;
   onSelectStar: (name: string) => void;
 }
@@ -887,6 +888,36 @@ function getTargetLabelTexture(name: string): THREE.CanvasTexture {
   return texture;
 }
 
+const targetSelectionTexture = (() => {
+  let texture: THREE.CanvasTexture | null = null;
+
+  return (): THREE.CanvasTexture => {
+    if (texture) return texture;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+
+    const context = canvas.getContext("2d")!;
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.arc(64, 64, 48, 0, Math.PI * 2);
+    context.stroke();
+    context.globalAlpha = 0.45;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(64, 64, 57, 0, Math.PI * 2);
+    context.stroke();
+
+    texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+
+    return texture;
+  };
+})();
+
 const targetMarkerTextures = new Map<string, THREE.CanvasTexture>();
 
 function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
@@ -987,16 +1018,19 @@ function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
 function TargetField({
   targets,
   fov,
+  selectedTargetId,
   onSelectTarget,
 }: {
   targets: SkyTarget[];
   fov: number;
+  selectedTargetId: string | null;
   onSelectTarget: (id: string) => void;
 }) {
   const scale = fovScale(fov);
   const markerSize = 3.2 * scale;
   const markerHitSize = 11 * scale;
   const labelWidth = 26 * scale;
+  const selectionSize = 8.5 * scale;
 
   return (
     <>
@@ -1014,6 +1048,7 @@ function TargetField({
         const color = target.blocked
           ? TARGET_BLOCKED_COLOR
           : TARGET_CLEAR_COLOR;
+        const selected = target.id === selectedTargetId;
 
         return (
           <group
@@ -1023,6 +1058,22 @@ function TargetField({
               onSelectTarget(target.id);
             }}
           >
+            {selected && (
+              <sprite
+                position={[marker.x, marker.y, marker.z]}
+                scale={[selectionSize, selectionSize, 1]}
+                renderOrder={6}
+              >
+                <spriteMaterial
+                  map={targetSelectionTexture()}
+                  color="#d8b56f"
+                  transparent
+                  opacity={0.95}
+                  depthTest={false}
+                  depthWrite={false}
+                />
+              </sprite>
+            )}
             <sprite
               position={[marker.x, marker.y, marker.z]}
               scale={[markerHitSize, markerHitSize, 1]}
@@ -1199,6 +1250,7 @@ export default function SkyScene3D({
   showGrid,
   showStarNames,
   showConstellationNames,
+  selectedTargetId,
   onSelectTarget,
   onSelectStar,
 }: SkyScene3DProps) {
@@ -1226,6 +1278,7 @@ export default function SkyScene3D({
       <TargetField
         targets={targets}
         fov={fov}
+        selectedTargetId={selectedTargetId}
         onSelectTarget={onSelectTarget}
       />
       <HorizonRing />

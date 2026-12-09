@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface CurrentWeather {
   time: string;
@@ -10,6 +10,8 @@ export interface CurrentWeather {
   cloudCover: number;
   windSpeedKmh: number;
   weatherCode: number;
+  /** Open-Meteo model visibility in kilometres, when available. */
+  visibilityKm?: number;
 }
 
 interface OpenMeteoResponse {
@@ -20,6 +22,7 @@ interface OpenMeteoResponse {
     cloud_cover?: number;
     wind_speed_10m?: number;
     weather_code?: number;
+    visibility?: number;
   };
 }
 
@@ -38,16 +41,25 @@ export function useCurrentWeather(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
     let controller: AbortController | null = null;
 
-    async function loadWeather() {
+    async function loadWeather(clearPrevious: boolean) {
       controller?.abort();
       const requestController = new AbortController();
       controller = requestController;
+      const requestId = ++requestIdRef.current;
 
+      // A new location invalidates the previous location's weather before the
+      // replacement request starts. A scheduled refresh keeps the last good
+      // reading visible until it succeeds.
+      if (clearPrevious) {
+        setWeather(null);
+        setLastUpdated(null);
+      }
       setLoading(true);
       setError(null);
 
@@ -56,7 +68,7 @@ export function useCurrentWeather(
           latitude: String(latitude),
           longitude: String(longitude),
           current:
-            "temperature_2m,relative_humidity_2m,cloud_cover,wind_speed_10m,weather_code",
+            "temperature_2m,relative_humidity_2m,cloud_cover,wind_speed_10m,weather_code,visibility",
           timezone: "auto",
         });
 
@@ -84,7 +96,7 @@ export function useCurrentWeather(
           throw new Error("The weather service returned incomplete data.");
         }
 
-        if (!cancelled) {
+        if (!cancelled && requestId === requestIdRef.current) {
           setWeather({
             time: current.time,
             temperatureC: current.temperature_2m,
@@ -92,6 +104,11 @@ export function useCurrentWeather(
             cloudCover: current.cloud_cover,
             windSpeedKmh: current.wind_speed_10m,
             weatherCode: current.weather_code,
+            visibilityKm:
+              typeof current.visibility === "number" &&
+              Number.isFinite(current.visibility)
+                ? current.visibility / 1000
+                : undefined,
           });
           setLastUpdated(new Date());
         }
@@ -103,26 +120,31 @@ export function useCurrentWeather(
           return;
         }
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to retrieve current weather."
-        );
+        if (requestId === requestIdRef.current) {
+          setWeather(null);
+          setLastUpdated(null);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to retrieve current weather."
+          );
+        }
       } finally {
-        if (!cancelled) {
+        if (!cancelled && requestId === requestIdRef.current) {
           setLoading(false);
         }
       }
     }
 
-    void loadWeather();
+    void loadWeather(true);
 
     const interval = window.setInterval(() => {
-      void loadWeather();
+      void loadWeather(false);
     }, 10 * 60 * 1000);
 
     return () => {
       cancelled = true;
+      requestIdRef.current += 1;
       controller?.abort();
       window.clearInterval(interval);
     };
