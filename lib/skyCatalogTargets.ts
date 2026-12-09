@@ -9,12 +9,58 @@
 
 import { getCatalogPositions } from "@/lib/catalogPositions";
 import { getHorizonAltitude } from "@/lib/horizon";
-import type { SkyTarget } from "@/lib/skyScene";
+import type { SkyStar, SkyTarget } from "@/lib/skyScene";
 import type {
   AstronomicalObject,
   HorizonProfile,
   ObserverLocation,
 } from "@/types/astronomy";
+
+export const STAR_TARGET_ID_PREFIX = "star:";
+
+/** Stable id for a named catalog star; star targets never collide with object ids. */
+export function starTargetId(name: string): string {
+  const slug = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  return `${STAR_TARGET_ID_PREFIX}${slug}`;
+}
+
+export interface BuildStarTargetsOptions {
+  /** Stars already positioned above the mathematical horizon by `buildSkyScene`. */
+  stars: readonly SkyStar[];
+  horizon: HorizonProfile;
+}
+
+/**
+ * Named catalog stars as selectable entries for the finder and details card.
+ * Positions are reused from the shared scene; no star is repositioned or added.
+ * They are kept out of `scene.targets` so the dome does not draw a second
+ * marker on top of every star.
+ */
+export function buildStarTargets({
+  stars,
+  horizon,
+}: BuildStarTargetsOptions): SkyTarget[] {
+  return stars
+    .filter(
+      (star) =>
+        Number.isFinite(star.altitude) && Number.isFinite(star.azimuth),
+    )
+    .map((star) => ({
+      id: starTargetId(star.name),
+      name: star.name,
+      type: "star",
+      altitude: star.altitude,
+      azimuth: star.azimuth,
+      magnitude: star.magnitude,
+      blocked: star.altitude <= getHorizonAltitude(star.azimuth, horizon),
+    }));
+}
 
 export interface BuildCatalogTargetsOptions {
   objects: readonly AstronomicalObject[];

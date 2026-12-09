@@ -20,18 +20,18 @@ describe("selectLabeledStars", () => {
   it("keeps stars at or brighter than the magnitude limit", () => {
     const stars = [
       star("Vega", 0.03),
-      star("Polaris", 1.98),
-      star("Boundary", 2),
-      star("Faint", 2.01),
-      star("Megrez", 3.31),
+      star("Altair", 0.77),
+      star("Boundary", 1.5),
+      star("Faint", 1.51),
+      star("Megrez", 3.32),
     ];
 
     expect(selectLabeledStars(stars).map((entry) => entry.name)).toEqual([
       "Vega",
-      "Polaris",
+      "Altair",
       "Boundary",
     ]);
-    expect(LABELED_STAR_MAGNITUDE_LIMIT).toBe(2);
+    expect(LABELED_STAR_MAGNITUDE_LIMIT).toBe(1.5);
   });
 
   it("preserves the catalog order", () => {

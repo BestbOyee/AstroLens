@@ -26,6 +26,8 @@ export interface SkyTarget {
   azimuth: number;
   /** Observing score when the target came from recommendations. */
   score?: number;
+  /** V magnitude for catalog objects and named catalog stars. */
+  magnitude?: number;
   /** True when the measured horizon reaches this object's altitude. */
   blocked?: boolean;
 }

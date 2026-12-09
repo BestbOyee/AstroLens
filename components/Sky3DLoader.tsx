@@ -15,7 +15,7 @@ const SkyView3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[min(62vh,40rem)] min-h-80 items-center justify-center rounded-2xl border border-slate-800 bg-[#02040a] text-sm text-slate-400">
+      <div className="flex h-[min(60vh,44rem)] min-h-80 items-center justify-center rounded-xl border border-observatory-line/80 bg-observatory-950 text-sm text-observatory-muted max-[359px]:h-80 sm:h-[min(68vh,44rem)]">
         Loading the 3D sky renderer…
       </div>
     ),
@@ -24,16 +24,16 @@ const SkyView3D = dynamic(
 
 function Sky3DFallback() {
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-800 bg-[#050914] p-5 text-slate-200 sm:p-6">
+    <section className="space-y-3 rounded-xl border border-observatory-line/80 bg-observatory-900 p-5 text-observatory-text sm:p-6">
       <h2 className="text-lg font-semibold">3D sky is unavailable</h2>
-      <p className="max-w-2xl text-sm text-slate-400">
+      <p className="max-w-2xl text-sm text-observatory-muted">
         This browser or device does not expose WebGL, so the 3D renderer was
         not loaded. The 2D sky chart uses the same astronomy data and works
         everywhere.
       </p>
       <Link
         href="/sky"
-        className="inline-flex min-h-11 items-center rounded-lg border border-sky-600 bg-sky-950/60 px-4 py-2 text-sm font-medium text-sky-200 hover:bg-sky-900/60"
+        className="inline-flex min-h-11 items-center rounded-lg border border-observatory-line bg-observatory-950 px-4 py-2 text-sm font-medium text-observatory-gold hover:border-observatory-gold/50"
       >
         Open the 2D sky chart
       </Link>
@@ -54,7 +54,7 @@ export default function Sky3DLoader() {
 
   if (support === "unknown") {
     return (
-      <div className="flex h-[min(62vh,40rem)] min-h-80 items-center justify-center rounded-2xl border border-slate-800 bg-[#02040a] text-sm text-slate-400">
+      <div className="flex h-[min(60vh,44rem)] min-h-80 items-center justify-center rounded-xl border border-observatory-line/80 bg-observatory-950 text-sm text-observatory-muted max-[359px]:h-80 sm:h-[min(68vh,44rem)]">
         Preparing the 3D sky…
       </div>
     );

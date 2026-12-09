@@ -6,52 +6,44 @@ import Sky3DLoader from "@/components/Sky3DLoader";
 export const metadata: Metadata = {
   title: "3D Sky · AstroLens",
   description:
-    "Explore an interactive 3D sky dome with catalog stars, constellation lines, tappable observing targets, your measured horizon, and a time preview for your location.",
+    "A horizon-aware 3D sky dome with catalog stars, constellation lines, observing targets, and a twelve-hour time preview.",
 };
 
 export default function Sky3DPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-4 px-3 py-5 pb-24 sm:px-6 sm:py-8 md:pb-8">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-500">
-            AstroLens Observatory
+    <div className="min-h-screen bg-observatory-950 text-observatory-text">
+      <main className="mx-auto w-full max-w-6xl space-y-3 px-3 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8">
+        <header className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.18em] text-observatory-gold sm:text-[11px] sm:tracking-[0.22em]">
+              AstroLens Observatory
+            </p>
+            <Link
+              href="/sky"
+              className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg border border-observatory-line bg-observatory-900 px-2.5 py-2 text-[11px] font-medium text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text sm:px-3"
+            >
+              2D chart
+            </Link>
+          </div>
+
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            3D Sky
+          </h1>
+
+          <p className="max-w-2xl text-[12px] leading-relaxed text-observatory-muted sm:text-sm">
+            A horizon-aware dome from the shared sky model. Look around and
+            preview twelve hours ahead.
           </p>
+        </header>
 
-          <Link
-            href="/sky"
-            className="rounded-full border border-slate-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-slate-700 dark:text-gray-200 dark:hover:bg-gray-800"
-          >
-            2D sky chart
-          </Link>
-        </div>
+        <Sky3DLoader />
 
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          3D Sky
-        </h1>
-
-        <p className="max-w-2xl text-sm leading-relaxed text-gray-600 dark:text-gray-300 sm:text-base">
-          A dome you can look around from your observing location, using the
-          local East–Up–South frame. Stars, constellation lines, and catalog
-          objects come from the same shared sky model as the 2D chart,
-          including atmospheric refraction. Objects hidden behind your
-          measured horizon are marked rather than dropped, and the measured
-          skyline is drawn as a continuous silhouette whose top edge shows
-          measured, interpolated, and wide-gap directions. A time scrubber
-          previews the sky up to twelve hours either side of now without
-          changing your saved settings, and an optional 30° grid adds
-          altitude circles and azimuth meridians. Names can label catalog
-          stars of magnitude 2 or brighter and visible constellation patterns,
-          and tapping a catalog object in the dome opens its details.
+        <p className="text-[11px] text-observatory-muted">
+          The renderer loads only on this route and only when WebGL is
+          available. Positions are computed from the shared sky model; your
+          location stays in the browser.
         </p>
-      </header>
-
-      <Sky3DLoader />
-
-      <p className="text-xs text-gray-500">
-        The renderer is loaded only on this route and only when WebGL is
-        available. Your location stays in the browser.
-      </p>
-    </main>
+      </main>
+    </div>
   );
 }

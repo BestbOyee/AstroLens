@@ -46,12 +46,14 @@ describe("buildSkyScene", () => {
   it("uses the same refracted positions as the catalog position function", () => {
     const scene = buildSkyScene({ location, date: winterNight });
     const vega = scene.stars.find((star) => star.name === "Vega");
+    const catalogVega = CATALOG_STARS.find((star) => star.name === "Vega");
 
     expect(vega).toBeDefined();
+    expect(catalogVega).toBeDefined();
 
     const expected = getDeepSkyPosition(
-      18.6156,
-      38.7837,
+      catalogVega!.rightAscension,
+      catalogVega!.declination,
       location,
       winterNight,
     );

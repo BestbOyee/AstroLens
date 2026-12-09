@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { astronomicalObjects } from "@/data/objects";
 import { getCatalogPositions } from "@/lib/catalogPositions";
-import { buildCatalogTargets } from "@/lib/skyCatalogTargets";
+import {
+  buildCatalogTargets,
+  buildStarTargets,
+  starTargetId,
+} from "@/lib/skyCatalogTargets";
+import type { SkyStar } from "@/lib/skyScene";
 import type { ObserverLocation } from "@/types/astronomy";
 
 const location: ObserverLocation = {
@@ -18,6 +23,25 @@ const allBlocked = {
     { azimuth: 180, altitude: 90 },
   ],
 };
+
+const visibleStars: SkyStar[] = [
+  {
+    name: "Vega",
+    rightAscension: 18.615649,
+    declination: 38.783689,
+    magnitude: 0.03,
+    altitude: 62.4,
+    azimuth: 81.2,
+  },
+  {
+    name: "Kaus Australis",
+    rightAscension: 18.402866,
+    declination: -34.384616,
+    magnitude: 1.79,
+    altitude: 21.5,
+    azimuth: 187.3,
+  },
+];
 
 describe("buildCatalogTargets", () => {
   it("keeps catalog objects above the mathematical horizon", () => {
@@ -94,5 +118,69 @@ describe("buildCatalogTargets", () => {
     expect(targets).toHaveLength(1);
     expect(targets[0].altitude).toBeCloseTo(expected.position.altitude, 10);
     expect(targets[0].azimuth).toBeCloseTo(expected.position.azimuth, 10);
+  });
+});
+
+describe("starTargetId", () => {
+  it("builds a stable, slugged id under the star prefix", () => {
+    expect(starTargetId("Vega")).toBe("star:vega");
+    expect(starTargetId("Kaus Australis")).toBe("star:kaus-australis");
+    expect(starTargetId("Cor Caroli")).toBe("star:cor-caroli");
+  });
+
+  it("strips accents so ids match the finder's normalization", () => {
+    expect(starTargetId("Alcyóne")).toBe("star:alcyone");
+  });
+});
+
+describe("buildStarTargets", () => {
+  it("turns positioned stars into selectable targets without moving them", () => {
+    const targets = buildStarTargets({
+      stars: visibleStars,
+      horizon: { points: [] },
+    });
+
+    expect(targets.map((target) => target.id)).toEqual([
+      "star:vega",
+      "star:kaus-australis",
+    ]);
+    expect(targets.map((target) => target.type)).toEqual(["star", "star"]);
+    expect(targets[0].magnitude).toBe(0.03);
+    expect(targets[0].altitude).toBe(62.4);
+    expect(targets[0].azimuth).toBe(81.2);
+  });
+
+  it("marks stars hidden by the measured horizon instead of dropping them", () => {
+    const targets = buildStarTargets({
+      stars: visibleStars,
+      horizon: allBlocked,
+    });
+
+    expect(targets).toHaveLength(visibleStars.length);
+    expect(targets.every((target) => target.blocked)).toBe(true);
+  });
+
+  it("leaves stars unblocked when no horizon has been measured", () => {
+    const targets = buildStarTargets({
+      stars: visibleStars,
+      horizon: { points: [] },
+    });
+
+    expect(targets.every((target) => target.blocked === false)).toBe(true);
+  });
+
+  it("skips stars without finite scene positions", () => {
+    const targets = buildStarTargets({
+      stars: [
+        ...visibleStars,
+        { ...visibleStars[0], name: "Broken", altitude: Number.NaN },
+      ],
+      horizon: { points: [] },
+    });
+
+    expect(targets.map((target) => target.name)).toEqual([
+      "Vega",
+      "Kaus Australis",
+    ]);
   });
 });

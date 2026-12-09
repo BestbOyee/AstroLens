@@ -9,6 +9,16 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-observatory-950: #080d19;
+  --color-observatory-900: #0d1626;
+  --color-observatory-800: #122033;
+  --color-observatory-line: #26384c;
+  --color-observatory-text: #e7edf6;
+  --color-observatory-muted: #8da1b8;
+  --color-observatory-accent: #7fa8cc;
+  --color-observatory-gold: #d8b56f;
+  --color-observatory-clear: #94c9a8;
+  --color-observatory-blocked: #cf9b9b;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

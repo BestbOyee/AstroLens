@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useThree } from "@react-three/fiber";
+import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { ConstellationLabel } from "@/lib/constellationLabels";
@@ -32,13 +32,18 @@ const HORIZON_SOURCE_COLORS: Record<
   HorizonSilhouetteSample["source"],
   string
 > = {
-  measured: "#22d3ee",
-  interpolated: "#38bdf8",
-  bounded: "#a78bfa",
-  constant: "#38bdf8",
-  none: "#475569",
+  measured: "#8ecae6",
+  interpolated: "#6f9fc4",
+  bounded: "#a99ac9",
+  constant: "#6f9fc4",
+  none: "#3d4b5c",
 };
+
+const TARGET_CLEAR_COLOR = "#94c9a8";
+const TARGET_BLOCKED_COLOR = "#cf9b9b";
 const REFERENCE_FOV = 75;
+/** Half of a 44 px touch target, expressed in screen pixels. */
+const STAR_HIT_RADIUS_PX = 22;
 
 /** Keeps point symbols and labels a stable screen size as the FOV changes. */
 function fovScale(fov: number): number {
@@ -49,10 +54,10 @@ function fovScale(fov: number): number {
 }
 
 const CARDINALS = [
-  { azimuth: 0, label: "N", color: "#7dd3fc" },
-  { azimuth: 90, label: "E", color: "#cbd5e1" },
-  { azimuth: 180, label: "S", color: "#cbd5e1" },
-  { azimuth: 270, label: "W", color: "#cbd5e1" },
+  { azimuth: 0, label: "N", color: "#d8b56f" },
+  { azimuth: 90, label: "E", color: "#9fb1c5" },
+  { azimuth: 180, label: "S", color: "#9fb1c5" },
+  { azimuth: 270, label: "W", color: "#9fb1c5" },
 ];
 
 interface CameraOrientationProps {
@@ -71,6 +76,7 @@ interface SkyScene3DProps extends CameraOrientationProps {
   showStarNames: boolean;
   showConstellationNames: boolean;
   onSelectTarget: (id: string) => void;
+  onSelectStar: (name: string) => void;
 }
 
 function createDomeTexture(): THREE.CanvasTexture {
@@ -81,13 +87,13 @@ function createDomeTexture(): THREE.CanvasTexture {
   const context = canvas.getContext("2d")!;
   const gradient = context.createLinearGradient(0, 0, 0, 256);
 
-  gradient.addColorStop(0, "#02040a");
-  gradient.addColorStop(0.36, "#06101f");
-  gradient.addColorStop(0.48, "#102338");
-  gradient.addColorStop(0.5, "#1d3550");
-  gradient.addColorStop(0.505, "#0a1320");
-  gradient.addColorStop(0.56, "#03060b");
-  gradient.addColorStop(1, "#010204");
+  gradient.addColorStop(0, "#050912");
+  gradient.addColorStop(0.36, "#07101d");
+  gradient.addColorStop(0.48, "#0b1929");
+  gradient.addColorStop(0.5, "#14283a");
+  gradient.addColorStop(0.505, "#09131e");
+  gradient.addColorStop(0.56, "#050a12");
+  gradient.addColorStop(1, "#030609");
 
   context.fillStyle = gradient;
   context.fillRect(0, 0, 4, 256);
@@ -116,7 +122,35 @@ function SkyDome() {
   );
 }
 
-function SkyGrid() {
+const gridLabelTextures = new Map<string, THREE.CanvasTexture>();
+
+function getGridLabelTexture(text: string): THREE.CanvasTexture {
+  const cached = gridLabelTextures.get(text);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 192;
+  canvas.height = 96;
+
+  const context = canvas.getContext("2d")!;
+  context.font = "500 38px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.strokeStyle = "rgba(5, 9, 18, 0.9)";
+  context.lineWidth = 4;
+  context.strokeText(text, 96, 50);
+  context.fillStyle = "#91a6bb";
+  context.fillText(text, 96, 50);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  gridLabelTextures.set(text, texture);
+
+  return texture;
+}
+
+function SkyGrid({ fov }: { fov: number }) {
   const positions = useMemo(() => {
     const segments = buildSkyGrid();
     const points = new Float32Array(segments.length * 6);
@@ -145,19 +179,55 @@ function SkyGrid() {
     return points;
   }, []);
 
+  const labels = useMemo(
+    () =>
+      [30, 60].flatMap((altitude) =>
+        [0, 180].map((azimuth) => ({
+          key: `${altitude}-${azimuth}`,
+          text: `${altitude}°`,
+          position: horizonToVector(
+            altitude,
+            azimuth,
+            SKY_DOME_RADIUS * 0.925,
+          ),
+        })),
+      ),
+    [],
+  );
+  const labelWidth = 7 * fovScale(fov);
+
   return (
-    <lineSegments renderOrder={0}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-      </bufferGeometry>
-      <lineBasicMaterial
-        color="#93b4d4"
-        transparent
-        opacity={0.28}
-        depthTest={false}
-        depthWrite={false}
-      />
-    </lineSegments>
+    <group>
+      <lineSegments renderOrder={0}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+        </bufferGeometry>
+        <lineBasicMaterial
+          color="#7f98b2"
+          transparent
+          opacity={0.16}
+          depthTest={false}
+          depthWrite={false}
+        />
+      </lineSegments>
+
+      {labels.map((label) => (
+        <sprite
+          key={label.key}
+          position={[label.position.x, label.position.y, label.position.z]}
+          scale={[labelWidth, labelWidth / 2, 1]}
+          renderOrder={1}
+        >
+          <spriteMaterial
+            map={getGridLabelTexture(label.text)}
+            transparent
+            opacity={0.4}
+            depthTest={false}
+            depthWrite={false}
+          />
+        </sprite>
+      ))}
+    </group>
   );
 }
 
@@ -187,9 +257,9 @@ function HorizonRing() {
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <lineBasicMaterial
-        color="#6b8bb0"
+        color="#536f88"
         transparent
-        opacity={0.75}
+        opacity={0.55}
         depthTest={false}
         depthWrite={false}
       />
@@ -227,9 +297,9 @@ function HorizonTicks() {
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <lineBasicMaterial
-        color="#48627f"
+        color="#40566c"
         transparent
-        opacity={0.55}
+        opacity={0.38}
         depthTest={false}
         depthWrite={false}
       />
@@ -365,10 +435,10 @@ function HorizonSilhouetteMesh({
           />
         </bufferGeometry>
         <meshBasicMaterial
-          color="#081522"
+          color="#050b14"
           side={THREE.DoubleSide}
           transparent
-          opacity={0.97}
+          opacity={1}
           depthTest={false}
           depthWrite={false}
         />
@@ -388,7 +458,7 @@ function HorizonSilhouetteMesh({
         <lineBasicMaterial
           vertexColors
           transparent
-          opacity={0.9}
+          opacity={0.8}
           depthTest={false}
           depthWrite={false}
         />
@@ -402,83 +472,194 @@ function HorizonSilhouetteMesh({
               args={[uncertaintyPositions, 3]}
             />
           </bufferGeometry>
-          <lineBasicMaterial
-            color="#cbd5e1"
-            transparent
-            opacity={0.45}
-            depthTest={false}
-            depthWrite={false}
-          />
+                      <lineBasicMaterial
+              color="#b8c5d4"
+              transparent
+              opacity={0.32}
+              depthTest={false}
+              depthWrite={false}
+            />
         </lineSegments>
       )}
     </>
   );
 }
 
-function createStarTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
+const STAR_VERTEX_SHADER = /* glsl */ `
+  attribute float aSize;
+  attribute float aBrightness;
+  attribute vec3 aColor;
 
-  const context = canvas.getContext("2d")!;
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  uniform float uProjectionScale;
+  uniform float uStarDistance;
 
-  gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
-  gradient.addColorStop(0.22, "rgba(255, 255, 255, 0.98)");
-  gradient.addColorStop(0.45, "rgba(219, 234, 254, 0.35)");
-  gradient.addColorStop(1, "rgba(219, 234, 254, 0)");
+  varying vec3 vColor;
+  varying float vBrightness;
 
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
+  void main() {
+    vColor = aColor;
+    vBrightness = aBrightness;
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
+    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * viewPosition;
+    gl_PointSize = clamp(
+      aSize * uProjectionScale / uStarDistance,
+      2.0,
+      48.0
+    );
+  }
+`;
 
-  return texture;
-}
+const STAR_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vColor;
+  varying float vBrightness;
+
+  void main() {
+    float distanceToCenter = length(gl_PointCoord - vec2(0.5));
+    if (distanceToCenter > 0.5) discard;
+
+    float core = smoothstep(0.5, 0.28, distanceToCenter);
+    float halo = smoothstep(0.5, 0.18, distanceToCenter);
+    float alpha = (core * 0.95 + halo * 0.18) * vBrightness;
+
+    if (alpha < 0.015) discard;
+
+    gl_FragColor = vec4(vColor, alpha);
+  }
+`;
 
 /**
- * Stars arrive as horizontal positions from the shared scene model. Only the
- * EUS conversion happens here; the renderer never calculates star positions.
+ * Stars arrive as horizontal positions from the shared scene model. This
+ * converts them to EUS once and draws the whole field in a single call. Point
+ * size and brightness come from apparent magnitude; no star is fabricated.
+ *
+ * Picking reuses the same points object. Three's point threshold is in world
+ * units, so it is derived from the current FOV and viewport height to keep a
+ * 44 px touch target at every zoom level without adding a second marker layer.
  */
-function StarField({ stars, fov }: { stars: SkyStar[]; fov: number }) {
-  const texture = useMemo(() => createStarTexture(), []);
-  const scale = fovScale(fov);
+function StarField({
+  stars,
+  fov,
+  onSelectStar,
+}: {
+  stars: SkyStar[];
+  fov: number;
+  onSelectStar: (name: string) => void;
+}) {
+  const height = useThree((state) => state.size.height);
+  const dpr = useThree((state) => state.viewport.dpr);
+  const starHitThreshold =
+    ((2 * STAR_RADIUS * Math.tan((fov * Math.PI) / 360)) /
+      Math.max(height, 1)) *
+    STAR_HIT_RADIUS_PX;
 
-  useEffect(() => () => texture.dispose(), [texture]);
+  const uniforms = useMemo(
+    () => ({
+      uProjectionScale: {
+        value:
+          (height * Math.max(1, dpr)) /
+          (2 * Math.tan((REFERENCE_FOV * Math.PI) / 360)),
+      },
+      uStarDistance: { value: STAR_RADIUS },
+    }),
+    [height, dpr],
+  );
+
+  const geometry = useMemo(() => {
+    const positions = new Float32Array(stars.length * 3);
+    const sizes = new Float32Array(stars.length);
+    const brightness = new Float32Array(stars.length);
+    const colors = new Float32Array(stars.length * 3);
+
+    stars.forEach((star, index) => {
+      const position = horizonToVector(
+        star.altitude,
+        star.azimuth,
+        STAR_RADIUS,
+      );
+      const color = new THREE.Color(
+        star.magnitude < 0.5
+          ? "#ffffff"
+          : star.magnitude < 2
+            ? "#e6efff"
+            : "#b8cde5",
+      );
+
+      positions[index * 3] = position.x;
+      positions[index * 3 + 1] = position.y;
+      positions[index * 3 + 2] = position.z;
+      sizes[index] = Math.max(1.6, 3.6 - star.magnitude * 0.48);
+      brightness[index] =
+        star.magnitude <= 0.5
+          ? 1
+          : star.magnitude <= 1.5
+            ? 0.94
+            : star.magnitude <= 2.5
+              ? 0.86
+              : 0.74;
+      color.toArray(colors, index * 3);
+    });
+
+    const nextGeometry = new THREE.BufferGeometry();
+    nextGeometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(positions, 3),
+    );
+    nextGeometry.setAttribute(
+      "aSize",
+      new THREE.BufferAttribute(sizes, 1),
+    );
+    nextGeometry.setAttribute(
+      "aBrightness",
+      new THREE.BufferAttribute(brightness, 1),
+    );
+    nextGeometry.setAttribute(
+      "aColor",
+      new THREE.BufferAttribute(colors, 3),
+    );
+
+    return nextGeometry;
+  }, [stars]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  if (stars.length === 0) return null;
 
   return (
-    <>
-      {stars.map((star) => {
-        const position = horizonToVector(
-          star.altitude,
-          star.azimuth,
-          STAR_RADIUS,
-        );
-        const size =
-          Math.max(1, 2.8 - star.magnitude * 0.4) * scale;
+    <points
+      geometry={geometry}
+      frustumCulled={false}
+      renderOrder={1}
+      raycast={function (
+        this: THREE.Points,
+        raycaster: THREE.Raycaster,
+        intersects: THREE.Intersection[],
+      ) {
+        const previousThreshold = raycaster.params.Points.threshold;
 
-        return (
-          <sprite
-            key={star.name}
-            position={[position.x, position.y, position.z]}
-            scale={[size, size, 1]}
-            renderOrder={1}
-          >
-            <spriteMaterial
-              map={texture}
-              color={star.magnitude < 1.2 ? "#ffffff" : "#bfdbfe"}
-              transparent
-              opacity={star.magnitude > 3 ? 0.7 : 0.95}
-              depthTest={false}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
-          </sprite>
-        );
-      })}
-    </>
+        raycaster.params.Points.threshold = starHitThreshold;
+        THREE.Points.prototype.raycast.call(this, raycaster, intersects);
+        raycaster.params.Points.threshold = previousThreshold;
+      }}
+      onClick={(event: ThreeEvent<MouseEvent>) => {
+        if (event.index === undefined) return;
+
+        const star = stars[event.index];
+        if (!star) return;
+
+        event.stopPropagation();
+        onSelectStar(star.name);
+      }}
+    >
+      <shaderMaterial
+        uniforms={uniforms}
+        vertexShader={STAR_VERTEX_SHADER}
+        fragmentShader={STAR_FRAGMENT_SHADER}
+        transparent
+        depthTest={false}
+        depthWrite={false}
+      />
+    </points>
   );
 }
 
@@ -493,13 +674,13 @@ function getStarLabelTexture(name: string): THREE.CanvasTexture {
   canvas.height = 128;
 
   const context = canvas.getContext("2d")!;
-  context.font = "600 40px ui-sans-serif, system-ui, sans-serif";
+  context.font = "600 36px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.strokeStyle = "rgba(2, 6, 23, 0.92)";
+  context.strokeStyle = "rgba(5, 9, 18, 0.92)";
   context.lineWidth = 5;
   context.strokeText(name, 256, 66);
-  context.fillStyle = "#e2e8f0";
+  context.fillStyle = "#d4e2f1";
   context.fillText(name, 256, 66);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -515,9 +696,17 @@ function getStarLabelTexture(name: string): THREE.CanvasTexture {
  * under the silhouette fill, so a star hidden by the measured horizon cannot
  * leave its name floating over the terrain.
  */
-function StarLabels({ stars, fov }: { stars: SkyStar[]; fov: number }) {
+function StarLabels({
+  stars,
+  fov,
+  onSelectStar,
+}: {
+  stars: SkyStar[];
+  fov: number;
+  onSelectStar: (name: string) => void;
+}) {
   const labeled = useMemo(() => selectLabeledStars(stars), [stars]);
-  const labelWidth = 18 * fovScale(fov);
+  const labelWidth = 21 * fovScale(fov);
 
   return (
     <>
@@ -534,11 +723,15 @@ function StarLabels({ stars, fov }: { stars: SkyStar[]; fov: number }) {
             position={[position.x, position.y, position.z]}
             scale={[labelWidth, labelWidth / 4, 1]}
             renderOrder={1}
+            onClick={(event: ThreeEvent<MouseEvent>) => {
+              event.stopPropagation();
+              onSelectStar(star.name);
+            }}
           >
             <spriteMaterial
               map={getStarLabelTexture(star.name)}
               transparent
-              opacity={0.9}
+              opacity={0.92}
               depthTest={false}
               depthWrite={false}
             />
@@ -560,13 +753,13 @@ function getConstellationLabelTexture(name: string): THREE.CanvasTexture {
   canvas.height = 128;
 
   const context = canvas.getContext("2d")!;
-  context.font = "600 38px ui-sans-serif, system-ui, sans-serif";
+  context.font = "600 36px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.strokeStyle = "rgba(2, 6, 23, 0.92)";
+  context.strokeStyle = "rgba(5, 9, 18, 0.92)";
   context.lineWidth = 5;
   context.strokeText(name, 256, 66);
-  context.fillStyle = "#93c5fd";
+  context.fillStyle = "#849bb4";
   context.fillText(name, 256, 66);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -584,7 +777,7 @@ function ConstellationNameLabels({
   labels: ConstellationLabel[];
   fov: number;
 }) {
-  const labelWidth = 22 * fovScale(fov);
+  const labelWidth = 24 * fovScale(fov);
 
   return (
     <>
@@ -605,7 +798,7 @@ function ConstellationNameLabels({
             <spriteMaterial
               map={getConstellationLabelTexture(label.name)}
               transparent
-              opacity={0.72}
+              opacity={0.75}
               depthTest={false}
               depthWrite={false}
             />
@@ -656,9 +849,9 @@ function ConstellationLines({
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <lineBasicMaterial
-        color="#6d91c4"
+        color="#58708a"
         transparent
-        opacity={0.5}
+        opacity={0.32}
         depthTest={false}
         depthWrite={false}
       />
@@ -694,34 +887,102 @@ function getTargetLabelTexture(name: string): THREE.CanvasTexture {
   return texture;
 }
 
-function createTargetMarkerTexture(): THREE.CanvasTexture {
+const targetMarkerTextures = new Map<string, THREE.CanvasTexture>();
+
+function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
+  const cached = targetMarkerTextures.get(type);
+  if (cached) return cached;
+
   const canvas = document.createElement("canvas");
   canvas.width = 64;
   canvas.height = 64;
 
   const context = canvas.getContext("2d")!;
   context.strokeStyle = "#ffffff";
-  context.lineWidth = 5;
-  context.beginPath();
-  context.arc(32, 32, 18, 0, Math.PI * 2);
-  context.stroke();
-
   context.fillStyle = "#ffffff";
-  context.beginPath();
-  context.arc(32, 32, 3, 0, Math.PI * 2);
-  context.fill();
+  context.lineWidth = 4.5;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  if (type === "planet") {
+    context.beginPath();
+    context.arc(32, 32, 17, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.arc(32, 32, 3.5, 0, Math.PI * 2);
+    context.fill();
+  } else if (type === "moon") {
+    context.beginPath();
+    context.arc(32, 32, 18, 0, Math.PI * 2);
+    context.fill();
+    context.globalCompositeOperation = "destination-out";
+    context.beginPath();
+    context.arc(40, 28, 16, 0, Math.PI * 2);
+    context.fill();
+    context.globalCompositeOperation = "source-over";
+  } else if (type === "galaxy") {
+    context.beginPath();
+    context.ellipse(32, 32, 21, 8, -0.55, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.ellipse(32, 32, 8, 3, -0.55, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.arc(32, 32, 2.5, 0, Math.PI * 2);
+    context.fill();
+  } else if (type === "nebula") {
+    context.globalAlpha = 0.92;
+    context.beginPath();
+    context.arc(24, 35, 9, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(38, 33, 11, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(31, 24, 8, 0, Math.PI * 2);
+    context.fill();
+    context.globalAlpha = 1;
+  } else if (type === "cluster") {
+    [
+      [32, 16],
+      [48, 32],
+      [32, 48],
+      [16, 32],
+      [32, 32],
+    ].forEach(([x, y], index) => {
+      context.beginPath();
+      context.arc(x, y, index === 4 ? 3 : 4.5, 0, Math.PI * 2);
+      context.fill();
+    });
+  } else {
+    context.lineWidth = 3;
+    [0, Math.PI / 2].forEach((rotation) => {
+      context.save();
+      context.translate(32, 32);
+      context.rotate(rotation);
+      context.beginPath();
+      context.moveTo(-18, 0);
+      context.lineTo(18, 0);
+      context.stroke();
+      context.restore();
+    });
+    context.beginPath();
+    context.arc(32, 32, 3, 0, Math.PI * 2);
+    context.fill();
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
+  targetMarkerTextures.set(type, texture);
 
   return texture;
 }
 
 /**
  * Catalog objects above the mathematical horizon. Blocked objects stay
- * visible and turn amber instead of being removed. Labels sit slightly above
- * the marker so they do not cover it.
+ * visible and turn muted red instead of being removed. The marker symbol
+ * identifies the object type; labels sit above the marker.
  */
 function TargetField({
   targets,
@@ -732,13 +993,10 @@ function TargetField({
   fov: number;
   onSelectTarget: (id: string) => void;
 }) {
-  const markerTexture = useMemo(() => createTargetMarkerTexture(), []);
   const scale = fovScale(fov);
-  const markerSize = 3.4 * scale;
+  const markerSize = 3.2 * scale;
   const markerHitSize = 11 * scale;
-  const labelWidth = 30 * scale;
-
-  useEffect(() => () => markerTexture.dispose(), [markerTexture]);
+  const labelWidth = 26 * scale;
 
   return (
     <>
@@ -753,7 +1011,9 @@ function TargetField({
           target.azimuth,
           TARGET_LABEL_RADIUS,
         );
-        const color = target.blocked ? "#fde68a" : "#7dd3fc";
+        const color = target.blocked
+          ? TARGET_BLOCKED_COLOR
+          : TARGET_CLEAR_COLOR;
 
         return (
           <group
@@ -781,10 +1041,10 @@ function TargetField({
               renderOrder={4}
             >
               <spriteMaterial
-                map={markerTexture}
+                map={getTargetMarkerTexture(target.type)}
                 color={color}
                 transparent
-                opacity={target.blocked ? 0.85 : 0.95}
+                opacity={target.blocked ? 0.8 : 0.9}
                 depthTest={false}
                 depthWrite={false}
               />
@@ -798,7 +1058,7 @@ function TargetField({
                 map={getTargetLabelTexture(target.name)}
                 color={color}
                 transparent
-                opacity={0.95}
+                opacity={target.blocked ? 0.72 : 0.88}
                 depthTest={false}
                 depthWrite={false}
               />
@@ -940,15 +1200,22 @@ export default function SkyScene3D({
   showStarNames,
   showConstellationNames,
   onSelectTarget,
+  onSelectStar,
 }: SkyScene3DProps) {
   return (
     <>
       <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} />
       <SkyDome />
-      {showGrid && <SkyGrid />}
+      {showGrid && <SkyGrid fov={fov} />}
       <ConstellationLines segments={constellationSegments} />
-      <StarField stars={stars} fov={fov} />
-      {showStarNames && <StarLabels stars={stars} fov={fov} />}
+      <StarField stars={stars} fov={fov} onSelectStar={onSelectStar} />
+      {showStarNames && (
+        <StarLabels
+          stars={stars}
+          fov={fov}
+          onSelectStar={onSelectStar}
+        />
+      )}
       {showConstellationNames && (
         <ConstellationNameLabels
           labels={constellationLabels}
