@@ -93,7 +93,7 @@ export default function ConditionsPanel({
 
       <p className="mt-3 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
         {weatherIsForecast
-          ? "Weather shown is the hourly Open-Meteo forecast for the previewed time, not a current measurement. "
+          ? "Weather shown is the hourly Open-Meteo forecast for the selected time, not a current measurement. "
           : "Weather is an Open-Meteo forecast-model estimate, not an on-site measurement. "}
         Atmospheric transparency is not directly measured; humidity and model
         visibility are used only as soft indicators. Scores are comparative

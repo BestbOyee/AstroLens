@@ -42,7 +42,7 @@ npm run dev        # Next.js 16 dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (330 tests, ~1.3s)
+npm run test:run   # Vitest, one pass (356 tests, ~1.3s)
 npm test           # Vitest watch mode
 ```
 
@@ -72,6 +72,9 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | Six-hour planning windows | `lib/observingWindows.ts` |
 | Hourly forecast parsing/lookup | `lib/hourlyWeather.ts`, `hooks/useHourlyWeather.ts` |
 | Saved observing list | `lib/observingList.ts`, `hooks/useSavedTargets.ts` |
+| Session planner | `lib/sessionPlanner.ts`, `app/plan/page.tsx`, `components/planner/AltitudeTimeline.tsx` |
+| Observation journal | `lib/observationJournal.ts`, `hooks/useObservationJournal.ts`, `components/journal/*` |
+| Optional cloud sync | `lib/supabaseClient.ts`, `lib/journalSync.ts`, `hooks/useJournalAuth.ts`, `hooks/useJournalSync.ts`, `supabase/schema.sql` |
 | Sun/twilight, Moon, airmass, weather | `lib/observingConditions.ts` |
 | Angular size + mean surface brightness | `lib/targetMetadata.ts` |
 | Telescope/eyepiece suitability | `lib/equipment.ts`, `data/telescopes.ts` |
@@ -110,7 +113,7 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 | Recommendation cards/conditions/equipment UI | `components/recommendations/RecommendationCard.tsx`, `ConditionsPanel.tsx`, `TelescopeSelector.tsx`, `TimePreviewControl.tsx`, `SaveTargetButton.tsx` |
 | Domain types | `types/astronomy.ts` |
 
-Routes: `/` (landing), `/sky` (2D primary), `/sky/3d` (Phase 10 3D dome), `/recommendations`, `/telescopes`, `/objects/[id]`, `/test-astronomy`, `/test-horizon`, `/accuracy`.
+Routes: `/` (landing), `/sky` (2D primary), `/plan` (session planner), `/journal` (observation journal), `/sky/3d` (Phase 10 3D dome), `/recommendations`, `/telescopes`, `/objects/[id]`, `/test-astronomy`, `/test-horizon`, `/accuracy`.
 
 The accuracy dataset currently ships **unlabeled**: no MAE, p90, false-obstruction, or altitude-error figure exists until real photographs are annotated. Do not quote accuracy numbers from unit tests or synthetic scenes as if they measured field performance.
 
@@ -143,6 +146,12 @@ Overall index: `100 × geometric × position × sky × lightPollution × moon ×
 Ratings: excellent ≥75, good ≥55, fair ≥35, poor >0, unobservable 0. The Sun above the horizon is forced to 0 with a certified-filter warning. Category scores are per-factor percentages. `buildRecommendationCategories` owns best-now/planetary/deep-sky/equipment/upcoming/blocked grouping and omits empty categories.
 
 `buildObservingWindows` sweeps the next six hours at ten-minute steps and calls the same `assessTarget` per sample (Sun/Moon recomputed; Bortle held constant), returning each object's best contiguous usable window. Weather comes from `options.weatherAt(time)` when the page supplies the hourly Open-Meteo grid and otherwise falls back to current conditions; times outside the grid must return `null` rather than an extrapolated value. It is a time sweep, not a second score. Label windows approximate, not a forecast. The `/sky` preview scrubber reuses the same report and sweep at a later reference time (up to six hours, ten-minute steps) and takes weather from the hourly grid for that hour, falling back to current conditions with a visible disclosure.
+
+`buildSessionPlan` (`lib/sessionPlanner.ts`) samples a night with the same `assessTarget`, schedules only observable targets above the configured minimum altitude while the Sun is below civil twilight, and assigns blocks of at most 30 minutes, preferring windows that are about to close. It is a scheduling layer, not a second score; keep its reasons derived from the sampled data.
+
+Cloud sync must stay optional: `lib/supabaseClient.ts` returns `null` without `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and no cloud UI or request may run in that case. Sync merges by id with the newest `updatedAt` winning and uploads only missing or newer rows; never let a remote pull overwrite a newer local edit.
+
+The observation journal (`lib/observationJournal.ts`, `hooks/useObservationJournal.ts`) stores self-contained records in localStorage: object name/type, equipment names, and conditions are copied at save time so history survives catalog changes. Statistics must count recorded observations only, never recommendations or planned sessions. A failed write keeps the previous records and surfaces an error instead of dropping the entry.
 
 The saved observing list (`lib/observingList.ts`, `hooks/useSavedTargets.ts`) stores ids and save timestamps only. Never persist scores, statuses, or explanations; validate stored ids against the catalog on load and recompute everything from the current report.
 
@@ -199,7 +208,7 @@ Tests pin the 7/10 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2
 ## Verification expectations
 
 - Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint currently exits non-zero on four pre-existing `react-hooks/set-state-in-effect` errors in the hydration effects (`ObservatoryContext`, `LocationSelector`, `/sky`) and three data-URL `<img>` warnings; do not silence them with suppressions or config downgrades. Keep new effects below that count (the recommendation/weather/3D work did).
-- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, and `/sky/3d?target=<id>` opening the target card with a selected ring. The current 330 tests do not cover the DOM or WebGL.
+- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky/3d?target=<id>` opening the target card with a selected ring. The current 356 tests do not cover the DOM or WebGL.
 - For page/component changes, load the route against `npm run dev` (or `npm run build` + `npm start`) and check for the Next error overlay / "Application error" in the HTML. All routes currently render, and unknown object ids return the 404 page.
 - For `/sky/3d`, verify the WebGL context and drag/reset behaviour in a real browser; headless Chrome needs SwiftShader flags (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`). Also confirm `/sky` still loads **no** chunk containing Three.
 - The heavy paths (`/test-horizon`, the first scan) download the SegFormer model from the Hugging Face CDN; a sandbox without network will fail there and that failure is expected, not a regression.

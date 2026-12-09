@@ -110,6 +110,12 @@ components/
     TelescopeSelector.tsx       Shared telescope/eyepiece selector
     TimePreviewControl.tsx      Up-to-six-hour preview scrubber for /sky
     SaveTargetButton.tsx        Save/unsave toggle for the observing list
+  planner/
+    AltitudeTimeline.tsx        Altitude/twilight/obstruction chart for /plan
+  journal/
+    ObservationForm.tsx         Observation entry/edit form with sketch pad
+    SketchPad.tsx               Canvas sketch capture (JPEG data URL)
+    JournalAccountPanel.tsx     Optional sign-in, sync, and setup note
   TelescopeSelector.tsx         legacy empty placeholder (0 bytes)
   VisibilityScore.tsx           empty placeholder (0 bytes)
 
@@ -160,12 +166,16 @@ lib/
   observingWindows.ts           Six-hour planning sweep over the same model
   hourlyWeather.ts              Open-Meteo hourly parsing + nearest-hour lookup
   observingList.ts              Saved-target validation, toggle, limit
+  sessionPlanner.ts             Night schedule, windows, block ordering
+  observationJournal.ts         Record validation, filters, statistics
+  journalSync.ts                Cloud row mapping, merge, upsert selection
+  supabaseClient.ts             Optional browser client (null without env)
   skySegmentation.ts            SegFormer sky mask + boundary extraction
   skylineDetection.ts           Detection outcomes + hybrid candidate fusion
   visibility.ts                 Single-body visibility score + reasons
                                 (legacy diagnostic, not the /sky ranking)
   weather.ts                    empty placeholder (0 bytes)
-  *.test.ts                     33 Vitest files (see §10)
+  *.test.ts                     36 Vitest files (see §10)
 
 public/
   test-images/*.jpg             5 photos for the segmentation benchmark
@@ -285,6 +295,14 @@ The `/sky` preview scrubber (`components/recommendations/TimePreviewControl.tsx`
 #### Saved observing list (`lib/observingList.ts`)
 
 `parseSavedTargets` validates a stored array against the catalog ids, dropping unknown ids, duplicates, and malformed entries, and caps the list at 50. `toggleSavedTarget` adds to the front or removes, evicting the oldest entry when full. `hooks/useSavedTargets.ts` keeps the list in `localStorage` through `useSyncExternalStore`, so the server render is an empty list, hydration stays consistent, and other tabs update through the `storage` event. Only ids and save timestamps are stored; the `/sky` saved section resolves them against the current report, so status and scores are never stale.
+
+#### Session planner (`lib/sessionPlanner.ts`)
+
+`buildSessionPlan(objects, location, horizon, start, end, bortleClass, options)` samples the session at ten-minute steps, calling `assessTarget` per sample with the Sun, Moon, and hourly weather. A sample is usable only when the model says the target is observable, it is at or above `minAltitude`, and the Sun is below civil twilight. Each target gets its best contiguous window, first/last times above the horizon and above the minimum altitude, and a peak. The scheduler then walks forward from the session start, preferring targets whose window closes soonest, and assigns blocks of at most `blockMinutes`. Reasons are generated from the sampled data (window closing, near peak, best available). `/plan` renders the schedule, an altitude/obstruction timeline with twilight bands, manual reordering, and an in-memory session mode; nothing is persisted yet.
+
+#### Observation journal (`lib/observationJournal.ts`)
+
+Records are self-contained snapshots: the object name and type, telescope and eyepiece names, and conditions are copied at save time, so history stays readable if the catalog or equipment list changes. `parseObservations` validates stored records against the catalog and drops unknown, duplicate, or malformed entries; `filterObservations` handles text, category, equipment, date, and located filters; `computeJournalStats` derives totals, unique objects, sessions, success rate, most-observed object, most-used telescope, and category/month counts from recorded observations only. `hooks/useObservationJournal.ts` persists the list in localStorage through `useSyncExternalStore`; a failed write keeps the previous records and surfaces an error. Sketches are canvas JPEG data URLs stored inside the record. Cloud accounts and sync are optional: `lib/supabaseClient.ts` returns `null` unless `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, so every cloud feature is hidden and the local journal is unaffected. `lib/journalSync.ts` maps records to the `observations` table, merges by id with the newest `updatedAt` winning, and selects only missing or newer rows for upload. `hooks/useJournalSync.ts` pulls, merges, uploads sketches to the private `sketches` bucket, and replaces the local list; deletion while signed in removes the cloud row immediately. `supabase/schema.sql` creates the table, row-level security, bucket, and per-user policies. Deletion is immediate for the signed-in device; a device that still holds an old local copy can re-upload it on its next sync, so cross-device deletion is best-effort rather than a tombstone protocol.
 
 **Weather** is evaluated inside the report, not multiplied in the page. `useCurrentWeather` requests `visibility`, aborts stale requests with a request counter, and clears a failed reading. A weather failure therefore leaves astronomical results running with a visible "unavailable" explanation.
 
@@ -446,6 +464,8 @@ Every page that reads the clock stores a `Date` in state and refreshes it on a 6
 | Route | Type | Purpose |
 | --- | --- | --- |
 | `/` | static | Landing page with CTA to `/sky` |
+| `/journal` | client page | Observation journal: entry/edit form with auto-filled conditions and equipment, canvas sketch, search and filters, edit/delete, personal statistics, and JSON export; records live in localStorage |
+| `/plan` | client page | Observing session planner: night/start/length/minimum-altitude controls, altitude timeline with twilight and obstruction lines, chronological schedule with reasons, manual reordering, and a live session panel with current/next target and observed/skipped marks |
 | `/sky` | client page | Explainable recommendation dashboard: conditions/equipment panel, category scores, best-now/planetary/deep-sky/equipment/blocked categories, six-hour best-window and "coming up" planning, a six-hour preview scrubber, a browser-local saved observing list, why-this-target explanations, sky chart (2D primary) |
 | `/sky/3d` | static shell + client-only renderer | Phase 10 3D dome: EUS cardinal directions, a single-draw-call magnitude-scaled star field, shared constellations, optional bright-star and constellation names, category-specific tappable targets plus tappable named stars with clear/blocked styling and an in-dome details card, a keyboard-reachable object finder that centres the dome, measured-horizon silhouette with provenance/uncertainty, a compact layer/camera toolbar, a relative time preview, and an optional 30° altitude/azimuth grid. `?target=<id>` starts aimed at that catalog target, selects it, and draws a gold ring. Three is lazy-loaded only here |
 | `/recommendations` | client page | Observing profile, Bortle, weather, telescope/eyepiece, horizon scanner, manual horizon, location |
@@ -461,7 +481,7 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 
 ## 10. Tests and benchmarks
 
-`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **33 files, 330 tests, all passing** (~1.3 s).
+`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **36 files, 356 tests, all passing** (~1.3 s).
 
 | File | Coverage |
 | --- | --- |
@@ -477,6 +497,9 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 | `lib/observingWindows.test.ts` | Six-hour window bounds, always-usable vs never-rises vs rising-later targets, blocking horizon, cloud-driven peak-score change, hourly-forecast peak shift and fallback, missing-weather cloud reporting, Sun safety exclusion, requested range/step, per-object map entries |
 | `lib/hourlyWeather.test.ts` | UTC hour parsing (including offsets and malformed input), payload conversion with incomplete rows skipped, visibility unit conversion, nearest-hour lookup, tolerance cutoff, empty grid, provider behavior |
 | `lib/observingList.test.ts` | Stored-list validation against the catalog, unknown/duplicate/malformed entries dropped, limit cap, toggle add/remove, oldest-entry eviction, input immutability |
+| `lib/sessionPlanner.test.ts` | Scheduling an always-usable target, never-rises exclusion, minimum-altitude gating, chronological non-overlapping blocks, block length cap, sampling step, cloud-driven score change, daylight exclusion, session conditions |
+| `lib/observationJournal.test.ts` | Stored-record validation against the catalog, malformed/duplicate/unknown entries dropped, sketch and Bortle sanitizing, timestamp normalization, newest-first sorting, text/type/equipment/date/located filters, statistics for totals, sessions, success rate, top object and telescope, categories, months |
+| `lib/journalSync.test.ts` | Snake_case row mapping round-trip, rating fallback, newest-wins merge in both directions, union of one-sided records, upsert selection for missing/newer records only |
 | `lib/horizon-synthetic.test.ts` | Synthetic images with known boundaries: flat, wave, step, slanted, narrow, buildings, clouds; plus open-sky, dark-frame, and no-sky classification |
 | `lib/skylineDetection.test.ts` | Candidate fusion: agreement boost, moderate/severe disagreement, open-sky agreement, open sky vs obstruction, failed-never-open-sky, confidence clamping |
 | `lib/horizon-benchmark.test.ts` | 1,000 seeded procedural skylines + 100 open-sky false-positive cases + a 16-case colour stress matrix; logs tables (detection rate, mean error px, false-positive rate) |

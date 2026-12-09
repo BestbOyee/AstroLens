@@ -7,6 +7,8 @@ import { usePathname } from "next/navigation";
 const navigationItems = [
   { href: "/", label: "Home", icon: "⌂" },
   { href: "/sky", label: "Sky", icon: "✧" },
+  { href: "/plan", label: "Plan", icon: "▤" },
+  { href: "/journal", label: "Journal", icon: "✎" },
   { href: "/recommendations", label: "Observe", icon: "◎" },
   { href: "/telescopes", label: "Telescopes", icon: "◉" },
 ];
