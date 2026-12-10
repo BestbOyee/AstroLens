@@ -9,6 +9,7 @@
 
 import { getCatalogPositions } from "@/lib/catalogPositions";
 import { getHorizonAltitude } from "@/lib/horizon";
+import { getPlanetDiscSummary } from "@/lib/planetaryObservation";
 import type { SkyStar, SkyTarget } from "@/lib/skyScene";
 import type {
   AstronomicalObject,
@@ -83,14 +84,29 @@ export function buildCatalogTargets({
         object.position.altitude > 0 &&
         object.position.altitude <= 90,
     )
-    .map((object) => ({
-      id: object.id,
-      name: object.name,
-      type: object.type,
-      altitude: object.position.altitude,
-      azimuth: object.position.azimuth,
-      blocked:
-        object.position.altitude <=
-        getHorizonAltitude(object.position.azimuth, horizon),
-    }));
+    .map((object) => {
+      const disc =
+        object.type === "planet"
+          ? getPlanetDiscSummary(object.id, date)
+          : null;
+
+      return {
+        id: object.id,
+        name: object.name,
+        type: object.type,
+        altitude: object.position.altitude,
+        azimuth: object.position.azimuth,
+        blocked:
+          object.position.altitude <=
+          getHorizonAltitude(object.position.azimuth, horizon),
+        ...(disc
+          ? {
+              angularDiameterArcsec: disc.angularDiameterArcsec,
+              phaseFraction: disc.phaseFraction,
+              phaseName: disc.phaseName,
+              phaseLitSide: disc.litSide,
+            }
+          : {}),
+      };
+    });
 }

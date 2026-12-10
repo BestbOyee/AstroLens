@@ -12,6 +12,7 @@ import {
   viewDirection,
 } from "@/lib/skyCoordinates";
 import type { SkyConstellationSegment, SkyStar, SkyTarget } from "@/lib/skyScene";
+import { buildPhasePath } from "@/lib/planetaryObservation";
 import type {
   HorizonSilhouette,
   HorizonSilhouetteSample,
@@ -918,6 +919,55 @@ const targetSelectionTexture = (() => {
   };
 })();
 
+const planetDiscTextures = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * A phase-shaded planet disc. The lit limb and illuminated fraction come from
+ * the same geometry as the planetary page; only the drawn size is exaggerated
+ * so the phase is legible on a whole-sky view.
+ */
+function getPlanetDiscTexture(
+  planetId: string,
+  fraction: number,
+  litSide: "left" | "right",
+): THREE.CanvasTexture {
+  const bucket = Math.round(Math.min(1, Math.max(0, fraction)) * 24) / 24;
+  const key = `${planetId}-${bucket}-${litSide}`;
+  const cached = planetDiscTextures.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+
+  const context = canvas.getContext("2d")!;
+  context.beginPath();
+  context.arc(64, 64, 50, 0, Math.PI * 2);
+  context.fillStyle = "rgba(8, 15, 26, 0.96)";
+  context.fill();
+
+  context.save();
+  context.translate(64, 64);
+  context.scale(0.92, 0.92);
+  context.translate(-50, -50);
+  context.fillStyle = "#ffffff";
+  context.fill(new Path2D(buildPhasePath(bucket, litSide)));
+  context.restore();
+
+  context.beginPath();
+  context.arc(64, 64, 52, 0, Math.PI * 2);
+  context.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  context.lineWidth = 2.5;
+  context.stroke();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  planetDiscTextures.set(key, texture);
+
+  return texture;
+}
+
 const targetMarkerTextures = new Map<string, THREE.CanvasTexture>();
 
 function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
@@ -1049,6 +1099,17 @@ function TargetField({
           ? TARGET_BLOCKED_COLOR
           : TARGET_CLEAR_COLOR;
         const selected = target.id === selectedTargetId;
+        const hasDisc =
+          target.phaseFraction !== undefined &&
+          target.angularDiameterArcsec !== undefined;
+        // Relative apparent size, exaggerated so a 15–50″ disc is visible on a
+        // 180° dome. This is a symbol, not a to-scale drawing.
+        const discScale = hasDisc
+          ? Math.min(
+              2,
+              1 + (target.angularDiameterArcsec ?? 0) / 90,
+            )
+          : 1;
 
         return (
           <group
@@ -1088,11 +1149,19 @@ function TargetField({
             </sprite>
             <sprite
               position={[marker.x, marker.y, marker.z]}
-              scale={[markerSize, markerSize, 1]}
+              scale={[markerSize * discScale, markerSize * discScale, 1]}
               renderOrder={4}
             >
               <spriteMaterial
-                map={getTargetMarkerTexture(target.type)}
+                map={
+                  hasDisc
+                    ? getPlanetDiscTexture(
+                        target.id,
+                        target.phaseFraction ?? 1,
+                        target.phaseLitSide ?? "right",
+                      )
+                    : getTargetMarkerTexture(target.type)
+                }
                 color={color}
                 transparent
                 opacity={target.blocked ? 0.8 : 0.9}

@@ -4,13 +4,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const navigationItems = [
+const navigationItems: {
+  href: string;
+  label: string;
+  mobileLabel?: string;
+  icon: string;
+}[] = [
   { href: "/", label: "Home", icon: "⌂" },
   { href: "/sky", label: "Sky", icon: "✧" },
+  { href: "/planets", label: "Planets", icon: "◐" },
   { href: "/plan", label: "Plan", icon: "▤" },
   { href: "/journal", label: "Journal", icon: "✎" },
+  { href: "/events", label: "Events", icon: "☄" },
+  { href: "/satellites", label: "Satellites", mobileLabel: "Sats", icon: "⌁" },
   { href: "/recommendations", label: "Observe", icon: "◎" },
-  { href: "/telescopes", label: "Telescopes", icon: "◉" },
+  {
+    href: "/telescopes",
+    label: "Telescopes",
+    mobileLabel: "Scopes",
+    icon: "◉",
+  },
 ];
 
 function NavigationLinks({ mobile = false }: { mobile?: boolean }) {
@@ -32,7 +45,7 @@ function NavigationLinks({ mobile = false }: { mobile?: boolean }) {
             aria-current={active ? "page" : undefined}
             className={
               mobile
-                ? `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium transition-colors ${
+                ? `flex min-h-16 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium transition-colors ${
                     active
                       ? "text-sky-300"
                       : "text-slate-400 hover:text-white"
@@ -49,7 +62,7 @@ function NavigationLinks({ mobile = false }: { mobile?: boolean }) {
                 {item.icon}
               </span>
             )}
-            <span>{item.label}</span>
+            <span>{mobile ? (item.mobileLabel ?? item.label) : item.label}</span>
           </Link>
         );
       })}

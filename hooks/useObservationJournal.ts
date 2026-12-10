@@ -147,11 +147,5 @@ export function useObservationJournal() {
 
   const clear = useCallback(() => commit([]), []);
 
-  /** Replace the whole list, used after a cloud merge. */
-  const replaceAll = useCallback(
-    (next: Observation[]) => commit(next),
-    [],
-  );
-
-  return { observations, error, add, update, remove, clear, replaceAll };
+  return { observations, error, add, update, remove, clear };
 }

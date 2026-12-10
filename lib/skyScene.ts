@@ -30,6 +30,14 @@ export interface SkyTarget {
   magnitude?: number;
   /** True when the measured horizon reaches this object's altitude. */
   blocked?: boolean;
+  /** Planets only: apparent diameter in arcseconds at this instant. */
+  angularDiameterArcsec?: number;
+  /** Planets only: illuminated fraction, 0–1. */
+  phaseFraction?: number;
+  /** Planets only: phase label such as "Waxing gibbous". */
+  phaseName?: string;
+  /** Planets only: which limb is lit in a non-mirrored view. */
+  phaseLitSide?: "left" | "right";
 }
 
 export interface SkyConstellationSegment {

@@ -102,6 +102,31 @@ describe("buildCatalogTargets", () => {
     expect(targets.every((target) => target.blocked === false)).toBe(true);
   });
 
+  it("attaches current phase and angular size to planets only", () => {
+    const targets = buildCatalogTargets({
+      objects: astronomicalObjects,
+      location,
+      date: winterNight,
+      horizon: { points: [] },
+    });
+    const planets = targets.filter((target) => target.type === "planet");
+
+    expect(planets.length).toBeGreaterThan(0);
+
+    for (const planet of planets) {
+      expect(planet.angularDiameterArcsec).toBeGreaterThan(0);
+      expect(planet.phaseFraction).toBeGreaterThanOrEqual(0);
+      expect(planet.phaseFraction).toBeLessThanOrEqual(1);
+      expect(planet.phaseName?.length).toBeGreaterThan(0);
+      expect(["left", "right"]).toContain(planet.phaseLitSide);
+    }
+
+    for (const target of targets.filter((entry) => entry.type !== "planet")) {
+      expect(target.phaseFraction).toBeUndefined();
+      expect(target.angularDiameterArcsec).toBeUndefined();
+    }
+  });
+
   it("uses the same positions as the catalog position layer", () => {
     const targets = buildCatalogTargets({
       objects: [astronomicalObjects.find((object) => object.id === "andromeda")!],

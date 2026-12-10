@@ -115,7 +115,6 @@ components/
   journal/
     ObservationForm.tsx         Observation entry/edit form with sketch pad
     SketchPad.tsx               Canvas sketch capture (JPEG data URL)
-    JournalAccountPanel.tsx     Optional sign-in, sync, and setup note
   TelescopeSelector.tsx         legacy empty placeholder (0 bytes)
   VisibilityScore.tsx           empty placeholder (0 bytes)
 
@@ -167,15 +166,19 @@ lib/
   hourlyWeather.ts              Open-Meteo hourly parsing + nearest-hour lookup
   observingList.ts              Saved-target validation, toggle, limit
   sessionPlanner.ts             Night schedule, windows, block ordering
+  astronomyEvents.ts            Meteor showers, eclipses, oppositions,
+                                conjunctions, elongations, local visibility
+  planetaryObservation.ts       Planet phases, angular size, rise/transit/set,
+                                equipment framing advice
+  satellitePasses.ts            TLE parsing, SGP4 look angles, pass windows,
+                                Earth-shadow visibility
   observationJournal.ts         Record validation, filters, statistics
-  journalSync.ts                Cloud row mapping, merge, upsert selection
-  supabaseClient.ts             Optional browser client (null without env)
   skySegmentation.ts            SegFormer sky mask + boundary extraction
   skylineDetection.ts           Detection outcomes + hybrid candidate fusion
   visibility.ts                 Single-body visibility score + reasons
                                 (legacy diagnostic, not the /sky ranking)
   weather.ts                    empty placeholder (0 bytes)
-  *.test.ts                     36 Vitest files (see §10)
+  *.test.ts                     38 Vitest files (see §10)
 
 public/
   test-images/*.jpg             5 photos for the segmentation benchmark
@@ -300,9 +303,30 @@ The `/sky` preview scrubber (`components/recommendations/TimePreviewControl.tsx`
 
 `buildSessionPlan(objects, location, horizon, start, end, bortleClass, options)` samples the session at ten-minute steps, calling `assessTarget` per sample with the Sun, Moon, and hourly weather. A sample is usable only when the model says the target is observable, it is at or above `minAltitude`, and the Sun is below civil twilight. Each target gets its best contiguous window, first/last times above the horizon and above the minimum altitude, and a peak. The scheduler then walks forward from the session start, preferring targets whose window closes soonest, and assigns blocks of at most `blockMinutes`. Reasons are generated from the sampled data (window closing, near peak, best available). `/plan` renders the schedule, an altitude/obstruction timeline with twilight bands, manual reordering, and an in-memory session mode; nothing is persisted yet.
 
+#### Sky events (`lib/astronomyEvents.ts`)
+
+`buildEventCalendar(location, from, { months, horizon, weatherAt })` returns one time-sorted list for the next twelve months:
+
+- **Meteor showers** come from a static catalog of eleven major annual showers (peak date, idealized ZHR, J2000 radiant, parent body, active range). For each year in range, the evaluator samples the peak night hourly, keeps only dark hours (Sun ≤ −12°), and chooses the hour that maximizes radiant altitude with the least Moon and cloud interference. ZHR is labelled idealized, never as a local count.
+- **Lunar eclipses** are stepped with `SearchLunarEclipse`/`NextLunarEclipse`. Altitude is checked at peak and at the ends of the penumbral phase, so an eclipse that rises or sets during the event is reported as partially visible instead of hidden.
+- **Solar eclipses** use `SearchLocalSolarEclipse`/`NextLocalSolarEclipse`, which are already location-specific. Altitude is recomputed at maximum, partial begin, and partial end for the same reason. Every solar event carries a certified-filter warning.
+- **Oppositions** use `SearchRelativeLongitude(body, 0, date)` for Mars, Jupiter, and Saturn. **Conjunctions** sample the pairwise angular separation daily for five planets, refine each local minimum with a ternary search, and keep minima under 5°. **Greatest elongations** come from `SearchMaxElongation` for Mercury and Venus.
+
+All altitudes are reduced by `getHorizonAltitude` when a measured profile is supplied, so "visible" means above the user's actual skyline. Ratings combine altitude, Moon illumination/separation (for showers), and cloud cover when the hourly forecast covers the event; missing weather is omitted rather than guessed. Times are formatted in the device time zone, matching the rest of the app.
+
+#### Planetary observation (`lib/planetaryObservation.ts`)
+
+`getPlanetSnapshot(planet, location, date, horizon, cloudCover)` computes one planet's current state from astronomy-engine: geocentric distance and phase from `Illumination`, J2000 position reduced by the measured horizon, elongation, and the rise, transit, and set for the local day (`SearchRiseSet`, `SearchHourAngle`). Apparent angular diameter uses the published equatorial radius and `2r / (d · AU)`, not a hard-coded value. Phase names combine the illuminated fraction with morning/evening visibility so inner-planet crescents are labelled waxing or waning; outer planets read as full. The phase disc is a schematic SVG built from the fraction.
+
+`buildPlanetaryEquipmentAdvice` uses the representative telescope and eyepiece profiles: magnification, true field, exit pupil, planet share of the field, and a useful magnification range of roughly 0.8–2× the aperture in millimetres (capped at 400×). Notes explain low/high power, an overfilled or tiny disc, Saturn's ring tilt, and twilight for Mercury and Venus. Missing equipment produces an explicit prompt, never a fabricated setup. The page also lists upcoming opposition/conjunction/elongation events for the selected planet.
+
+#### Satellite passes (`lib/satellitePasses.ts`)
+
+`parseTleRecord` validates the mirror's JSON, checks that the two lines carry the same catalog number, and derives the epoch from TLE columns 19–32 rather than trusting a display date. `createSatRec` runs `twoline2satrec` and rejects a non-zero SGP4 error. `predictPasses` samples the next N days at one-minute steps, detects horizon crossings, refines each peak with ten-second samples, and drops a pass that has not set by the window end so it cannot report an edge value as a peak. Visibility requires the peak to clear 10°, the satellite to be outside a cylindrical Earth-shadow model, and the observer's Sun to be below −6°; otherwise the pass is returned with the reason it is not visible. TLE accuracy degrades with age, so the page always shows the epoch and age. The browser fetches each catalog number from `https://tle.ivanstanojevic.me/api/tle/<id>` and caches the element sets for six hours.
+
 #### Observation journal (`lib/observationJournal.ts`)
 
-Records are self-contained snapshots: the object name and type, telescope and eyepiece names, and conditions are copied at save time, so history stays readable if the catalog or equipment list changes. `parseObservations` validates stored records against the catalog and drops unknown, duplicate, or malformed entries; `filterObservations` handles text, category, equipment, date, and located filters; `computeJournalStats` derives totals, unique objects, sessions, success rate, most-observed object, most-used telescope, and category/month counts from recorded observations only. `hooks/useObservationJournal.ts` persists the list in localStorage through `useSyncExternalStore`; a failed write keeps the previous records and surfaces an error. Sketches are canvas JPEG data URLs stored inside the record. Cloud accounts and sync are optional: `lib/supabaseClient.ts` returns `null` unless `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, so every cloud feature is hidden and the local journal is unaffected. `lib/journalSync.ts` maps records to the `observations` table, merges by id with the newest `updatedAt` winning, and selects only missing or newer rows for upload. `hooks/useJournalSync.ts` pulls, merges, uploads sketches to the private `sketches` bucket, and replaces the local list; deletion while signed in removes the cloud row immediately. `supabase/schema.sql` creates the table, row-level security, bucket, and per-user policies. Deletion is immediate for the signed-in device; a device that still holds an old local copy can re-upload it on its next sync, so cross-device deletion is best-effort rather than a tombstone protocol.
+Records are self-contained snapshots: the object name and type, telescope and eyepiece names, and conditions are copied at save time, so history stays readable if the catalog or equipment list changes. `parseObservations` validates stored records against the catalog and drops unknown, duplicate, or malformed entries; `filterObservations` handles text, category, equipment, date, and located filters; `computeJournalStats` derives totals, unique objects, sessions, success rate, most-observed object, most-used telescope, and category/month counts from recorded observations only. `hooks/useObservationJournal.ts` persists the list in localStorage through `useSyncExternalStore`; a failed write keeps the previous records and surfaces an error. Sketches are canvas JPEG data URLs stored inside the record. The journal is local-first: records never leave the device, and JSON export is the backup path.
 
 **Weather** is evaluated inside the report, not multiplied in the page. `useCurrentWeather` requests `visibility`, aborts stale requests with a request counter, and clears a failed reading. A weather failure therefore leaves astronomical results running with a visible "unavailable" explanation.
 
@@ -481,7 +505,7 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 
 ## 10. Tests and benchmarks
 
-`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **36 files, 356 tests, all passing** (~1.3 s).
+`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **38 files, 407 tests, all passing** (~1.4 s).
 
 | File | Coverage |
 | --- | --- |
@@ -499,7 +523,9 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 | `lib/observingList.test.ts` | Stored-list validation against the catalog, unknown/duplicate/malformed entries dropped, limit cap, toggle add/remove, oldest-entry eviction, input immutability |
 | `lib/sessionPlanner.test.ts` | Scheduling an always-usable target, never-rises exclusion, minimum-altitude gating, chronological non-overlapping blocks, block length cap, sampling step, cloud-driven score change, daylight exclusion, session conditions |
 | `lib/observationJournal.test.ts` | Stored-record validation against the catalog, malformed/duplicate/unknown entries dropped, sketch and Bortle sanitizing, timestamp normalization, newest-first sorting, text/type/equipment/date/located filters, statistics for totals, sessions, success rate, top object and telescope, categories, months |
-| `lib/journalSync.test.ts` | Snake_case row mapping round-trip, rating fallback, newest-wins merge in both directions, union of one-sided records, upsert selection for missing/newer records only |
+| `lib/satellitePasses.test.ts` | TLE parsing and epoch validation, mismatched-line rejection, SGP4 look angles, chronological non-overlapping passes, rise/peak/set ordering, minimum-elevation filtering, visible-only-when-sunlit-and-dark invariant, TLE age |
+| `lib/planetaryObservation.test.ts` | Planet catalog, angular-diameter scaling and ranges, phase labels including waxing/waning, phase-path geometry, snapshot altitude/phase/rise/transit/set, horizon reduction, Saturn ring tilt, equipment magnification/field/exit pupil, low-power notes, missing equipment |
+| `lib/astronomyEvents.test.ts` | Meteor catalog validity and major showers, angular separation, twelve-month sort/range guarantees, Geminids/Perseids presence, radiant + ZHR facts, outer-planet oppositions, sub-5° conjunctions, solar-filter warnings, eclipse altitude reporting, blocked-horizon visibility, below-horizon rating invariants |
 | `lib/horizon-synthetic.test.ts` | Synthetic images with known boundaries: flat, wave, step, slanted, narrow, buildings, clouds; plus open-sky, dark-frame, and no-sky classification |
 | `lib/skylineDetection.test.ts` | Candidate fusion: agreement boost, moderate/severe disagreement, open-sky agreement, open sky vs obstruction, failed-never-open-sky, confidence clamping |
 | `lib/horizon-benchmark.test.ts` | 1,000 seeded procedural skylines + 100 open-sky false-positive cases + a 16-case colour stress matrix; logs tables (detection rate, mean error px, false-positive rate) |

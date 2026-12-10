@@ -27,6 +27,10 @@ import {
 } from "@/lib/skyCoordinates";
 import { focusViewOnTarget } from "@/lib/skyObjectSearch";
 import { buildSkyScene } from "@/lib/skyScene";
+import {
+  getNextPlanetaryEvent,
+  type PlanetaryEventSummary,
+} from "@/lib/planetaryObservation";
 
 import SkyObjectFinder from "@/components/sky/SkyObjectFinder";
 import SkyScene3D from "@/components/sky/SkyScene3D";
@@ -164,6 +168,12 @@ export default function SkyView3D() {
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(
     () => initialTarget?.id ?? null,
   );
+  const [nextPlanetEvent, setNextPlanetEvent] =
+    useState<PlanetaryEventSummary | null>(() =>
+      initialTarget?.phaseFraction !== undefined
+        ? getNextPlanetaryEvent(initialTarget.id, new Date())
+        : null,
+    );
 
   const blockedCount = scene.targets.filter(
     (target) => target.blocked,
@@ -177,6 +187,9 @@ export default function SkyView3D() {
     : undefined;
   const selectedMagnitude =
     selectedTarget?.magnitude ?? selectedObject?.magnitude;
+
+  const selectedPlanetId =
+    selectedTarget?.phaseFraction !== undefined ? selectedTarget.id : null;
 
   const constellationLabels = useMemo(
     () => buildConstellationLabels(CONSTELLATIONS, scene.stars),
@@ -306,8 +319,19 @@ export default function SkyView3D() {
   const lookUp = () =>
     setView((current) => ({ ...current, pitch: 82 }));
 
+  const rememberPlanetEvent = (id: string) => {
+    const target = selectableTargets.find((entry) => entry.id === id);
+
+    setNextPlanetEvent(
+      target && target.phaseFraction !== undefined
+        ? getNextPlanetaryEvent(id, new Date())
+        : null,
+    );
+  };
+
   const selectTarget = (id: string) => {
     if (dragTravelRef.current > 6) return;
+    rememberPlanetEvent(id);
     setSelectedTargetId(id);
   };
 
@@ -322,6 +346,7 @@ export default function SkyView3D() {
     const target = starTargets.find((entry) => entry.name === name);
     if (!target || target.blocked) return;
 
+    setNextPlanetEvent(null);
     setSelectedTargetId(target.id);
   };
 
@@ -331,6 +356,7 @@ export default function SkyView3D() {
     if (!target) return;
 
     setView(focusViewOnTarget(target));
+    rememberPlanetEvent(id);
     setSelectedTargetId(id);
   };
 
@@ -398,6 +424,7 @@ export default function SkyView3D() {
                   {selectedTarget.type}
                   {selectedMagnitude !== undefined &&
                     ` · V ${selectedMagnitude.toFixed(1)}`}
+                  {selectedTarget.phaseName && ` · ${selectedTarget.phaseName}`}
                 </p>
                 <h2 className="mt-0.5 truncate text-base font-semibold">
                   {selectedTarget.name}
@@ -405,7 +432,10 @@ export default function SkyView3D() {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedTargetId(null)}
+                onClick={() => {
+                  setSelectedTargetId(null);
+                  setNextPlanetEvent(null);
+                }}
                 aria-label="Close object details"
                 className="-mr-1 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-xl text-observatory-muted hover:bg-observatory-900 hover:text-observatory-text"
               >
@@ -440,6 +470,41 @@ export default function SkyView3D() {
               </div>
             </dl>
 
+            {selectedTarget.phaseFraction !== undefined && (
+              <>
+                <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-observatory-line/60 pt-2 text-xs">
+                  <div>
+                    <dt className="text-observatory-muted">Illuminated</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {(selectedTarget.phaseFraction * 100).toFixed(0)}%
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-observatory-muted">Angular size</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {selectedTarget.angularDiameterArcsec?.toFixed(1)}″
+                    </dd>
+                  </div>
+                </dl>
+
+                {nextPlanetEvent && (
+                  <p className="mt-1 text-[11px] text-observatory-muted">
+                    Next: {nextPlanetEvent.title} ·{" "}
+                    {nextPlanetEvent.time.toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                )}
+
+                <p className="mt-1 text-[10px] leading-4 text-observatory-muted">
+                  Disc size is exaggerated so the phase is visible on the whole
+                  sky; the illuminated fraction is current.
+                </p>
+              </>
+            )}
+
             {selectedObject?.description && (
               <p className="mt-2 line-clamp-2 text-xs leading-5 text-observatory-muted max-[359px]:hidden">
                 {selectedObject.description}
@@ -460,7 +525,15 @@ export default function SkyView3D() {
                 >
                   Center
                 </button>
-                {selectedObject && (
+                {selectedTarget.phaseFraction !== undefined && (
+                  <Link
+                    href="/planets"
+                    className="inline-flex min-h-11 items-center text-xs font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
+                  >
+                    Planetary view
+                  </Link>
+                )}
+                {selectedObject && !selectedPlanetId && (
                   <Link
                     href={`/objects/${selectedObject.id}`}
                     className="inline-flex min-h-11 items-center text-xs font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"

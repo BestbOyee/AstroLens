@@ -8,8 +8,6 @@ import { useSearchParams } from "next/navigation";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
 import { useObservationJournal } from "@/hooks/useObservationJournal";
-import { useJournalAuth } from "@/hooks/useJournalAuth";
-import { useJournalSync } from "@/hooks/useJournalSync";
 import {
   computeJournalStats,
   filterObservations,
@@ -19,7 +17,6 @@ import {
   type ObservationDraft,
 } from "@/lib/observationJournal";
 import ObservationForm from "@/components/journal/ObservationForm";
-import JournalAccountPanel from "@/components/journal/JournalAccountPanel";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -84,14 +81,7 @@ function JournalContent() {
 
   const { location } = useObservatory();
   const { weather } = useCurrentWeather(location.latitude, location.longitude);
-  const { observations, error, add, update, remove, replaceAll } =
-    useObservationJournal();
-  const auth = useJournalAuth();
-  const sync = useJournalSync({
-    userId: auth.user?.id ?? null,
-    observations,
-    replaceAll,
-  });
+  const { observations, error, add, update, remove } = useObservationJournal();
 
   const [formState, setFormState] = useState<
     { mode: "new" } | { mode: "edit"; observation: Observation } | null
@@ -188,21 +178,6 @@ function JournalContent() {
           </div>
         </div>
       </header>
-
-      <JournalAccountPanel
-        configured={auth.configured}
-        email={auth.user?.email ?? null}
-        loading={auth.loading}
-        authError={auth.error}
-        syncStatus={sync.status}
-        syncError={sync.error}
-        lastSyncedAt={sync.lastSyncedAt}
-        observationCount={observations.length}
-        onSignIn={auth.signIn}
-        onSignUp={auth.signUp}
-        onSignOut={auth.signOut}
-        onSync={sync.sync}
-      />
 
       {error && (
         <p className="rounded-lg border border-amber-500/40 p-3 text-sm text-amber-800 dark:text-amber-300">
@@ -516,9 +491,6 @@ function JournalContent() {
                           type="button"
                           onClick={() => {
                             remove(observation.id);
-                            if (auth.user) {
-                              void sync.removeRemote(observation.id);
-                            }
                             setDeletingId(null);
                           }}
                           className="inline-flex min-h-11 items-center rounded-full border border-rose-500/50 px-3 text-xs font-medium text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
@@ -563,9 +535,8 @@ function JournalContent() {
 
       <footer className="space-y-1 border-t pt-4 text-xs text-gray-500 dark:text-gray-400">
         <p>
-          {auth.user
-            ? "Records are stored in this browser and synced to your Supabase project when you press Sync now."
-            : "Records are stored in this browser only. Sign in above to sync them, or use Export JSON to keep a backup."}
+          Records are stored in this browser only. Use Export JSON to keep a
+          backup.
         </p>
         <p>
           Statistics count recorded observations only; recommendations and
