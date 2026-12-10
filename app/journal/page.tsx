@@ -59,13 +59,13 @@ function StatCard({
   detail?: string;
 }) {
   return (
-    <div className="rounded-xl border border-gray-300 bg-white/40 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+    <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
         {label}
       </p>
       <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
       {detail && (
-        <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+        <p className="mt-0.5 text-[11px] text-observatory-muted">
           {detail}
         </p>
       )}
@@ -109,15 +109,19 @@ function JournalContent() {
     () => [...new Set(observations.map((entry) => entry.objectType))].sort(),
     [observations],
   );
-  const telescopeOptions = useMemo(
-    () =>
-      [
-        ...new Set(
-          observations.map((entry) => entry.telescopeName ?? "Naked eye"),
-        ),
-      ].sort(),
-    [observations],
-  );
+  // Naked-eye records store a null telescope name, which the filter compares
+  // against "none"; the option label is the readable form.
+  const telescopeOptions = useMemo(() => {
+    const names = new Set(observations.map((entry) => entry.telescopeName));
+    const options = [...names]
+      .filter((name): name is string => name !== null)
+      .sort()
+      .map((name) => ({ value: name, label: name }));
+
+    return names.has(null)
+      ? [...options, { value: "none", label: "Naked eye" }]
+      : options;
+  }, [observations]);
 
   const maxMonthCount = Math.max(
     1,
@@ -164,7 +168,7 @@ function JournalContent() {
             <button
               type="button"
               onClick={() => setFormState({ mode: "new" })}
-              className="inline-flex min-h-11 items-center rounded-full bg-sky-600 px-4 text-xs font-medium text-white hover:bg-sky-500"
+              className="inline-flex min-h-11 items-center rounded-full bg-observatory-gold px-4 text-xs font-medium text-observatory-950 hover:bg-observatory-gold/90"
             >
               New observation
             </button>
@@ -172,7 +176,7 @@ function JournalContent() {
               <button
                 type="button"
                 onClick={exportJournal}
-                className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+                className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
               >
                 Export JSON
               </button>
@@ -260,8 +264,8 @@ function JournalContent() {
 
       <section className="space-y-3">
         <div>
-          <h2 className="text-xl font-semibold">Your observatory</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <h2 className="text-lg font-semibold">Your observatory</h2>
+          <p className="text-sm text-observatory-muted">
             Built from {stats.total} recorded observation
             {stats.total === 1 ? "" : "s"}.
           </p>
@@ -299,8 +303,8 @@ function JournalContent() {
         </div>
 
         {stats.byMonth.length > 0 && (
-          <div className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
               Observations by month
             </p>
             <div className="mt-3 flex items-end gap-2 overflow-x-auto">
@@ -310,7 +314,7 @@ function JournalContent() {
                   className="flex w-12 shrink-0 flex-col items-center gap-1"
                 >
                   <div
-                    className="w-full rounded-t bg-sky-500/70"
+                    className="w-full rounded-t bg-observatory-gold/70"
                     style={{
                       height: `${Math.max(
                         4,
@@ -319,7 +323,7 @@ function JournalContent() {
                     }}
                     title={`${entry.count} observation${entry.count === 1 ? "" : "s"}`}
                   />
-                  <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                  <span className="text-[10px] text-observatory-muted">
                     {formatMonth(entry.month)}
                   </span>
                 </div>
@@ -332,16 +336,16 @@ function JournalContent() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold">History</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <h2 className="text-lg font-semibold">History</h2>
+            <p className="text-sm text-observatory-muted">
               {filtered.length} of {observations.length} observation
               {observations.length === 1 ? "" : "s"}
             </p>
           </div>
         </div>
 
-        <div className="grid gap-2 rounded-xl border border-gray-300 bg-white/40 p-3 sm:grid-cols-2 lg:grid-cols-5 dark:border-gray-700 dark:bg-gray-900/30">
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+        <div className="grid gap-2 rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:grid-cols-2 lg:grid-cols-5">
+          <label className="block text-xs font-medium text-observatory-muted">
             Search
             <input
               type="search"
@@ -353,11 +357,11 @@ function JournalContent() {
                 }))
               }
               placeholder="Object or notes"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             />
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             Category
             <select
               value={filters.type ?? "all"}
@@ -367,7 +371,7 @@ function JournalContent() {
                   type: event.target.value,
                 }))
               }
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             >
               <option value="all">All categories</option>
               {typeOptions.map((type) => (
@@ -378,7 +382,7 @@ function JournalContent() {
             </select>
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             Telescope
             <select
               value={filters.telescope ?? "all"}
@@ -388,18 +392,18 @@ function JournalContent() {
                   telescope: event.target.value,
                 }))
               }
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             >
               <option value="all">All equipment</option>
-              {telescopeOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
+              {telescopeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </select>
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             From
             <input
               type="date"
@@ -410,11 +414,11 @@ function JournalContent() {
                   from: event.target.value || undefined,
                 }))
               }
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             />
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             To
             <input
               type="date"
@@ -425,11 +429,11 @@ function JournalContent() {
                   to: event.target.value || undefined,
                 }))
               }
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             />
           </label>
 
-          <label className="flex min-h-11 items-center gap-2 text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="flex min-h-11 items-center gap-2 text-xs font-medium text-observatory-muted">
             <input
               type="checkbox"
               checked={filters.locatedOnly ?? false}
@@ -439,7 +443,7 @@ function JournalContent() {
                   locatedOnly: event.target.checked,
                 }))
               }
-              className="h-5 w-5"
+              className="h-5 w-5 accent-observatory-gold"
             />
             Located only
           </label>
@@ -447,29 +451,29 @@ function JournalContent() {
           <button
             type="button"
             onClick={() => setFilters({})}
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
           >
             Clear filters
           </button>
         </div>
 
         {observations.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center dark:border-gray-700">
+          <div className="rounded-xl border border-dashed border-observatory-line p-8 text-center">
             <p className="text-sm font-medium">No observations yet.</p>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p className="mt-1 text-sm text-observatory-muted">
               Log your first observation to start building a personal record of
               what you have actually seen.
             </p>
             <button
               type="button"
               onClick={() => setFormState({ mode: "new" })}
-              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-sky-600 px-4 text-sm font-medium text-white hover:bg-sky-500"
+              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-observatory-gold px-4 text-sm font-medium text-observatory-950 hover:bg-observatory-gold/90"
             >
               Log an observation
             </button>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="rounded-xl border p-5 text-sm text-gray-500">
+          <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
             No observations match these filters.
           </p>
         ) : (
@@ -477,22 +481,22 @@ function JournalContent() {
             {filtered.map((observation) => (
               <li
                 key={observation.id}
-                className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30"
+                className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
                       {formatDateTime(observation.observedAt)}
                     </p>
                     <h3 className="mt-0.5 text-base font-semibold">
                       <Link
                         href={`/objects/${observation.objectId}`}
-                        className="underline underline-offset-2 hover:text-sky-700 dark:hover:text-sky-300"
+                        className="underline underline-offset-2 hover:text-observatory-gold"
                       >
                         {observation.objectName}
                       </Link>
                     </h3>
-                    <p className="text-xs capitalize text-gray-500 dark:text-gray-400">
+                    <p className="text-xs capitalize text-observatory-muted">
                       {observation.objectType} · Bortle{" "}
                       {observation.bortleClass}
                       {observation.cloudCover !== null &&
@@ -509,13 +513,13 @@ function JournalContent() {
                     </p>
                     {(observation.seeing !== "unknown" ||
                       observation.transparency !== "unknown") && (
-                      <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                      <p className="mt-0.5 text-[11px] text-observatory-muted">
                         Seeing {observation.seeing} · transparency{" "}
                         {observation.transparency}
                       </p>
                     )}
                     {observation.notes && (
-                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-gray-700 dark:text-gray-200">
+                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-observatory-text">
                         {observation.notes}
                       </p>
                     )}
@@ -537,7 +541,7 @@ function JournalContent() {
                       onClick={() =>
                         setFormState({ mode: "edit", observation })
                       }
-                      className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+                      className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
                     >
                       Edit
                     </button>
@@ -557,7 +561,7 @@ function JournalContent() {
                         <button
                           type="button"
                           onClick={() => setDeletingId(null)}
-                          className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300"
+                          className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted"
                         >
                           Cancel
                         </button>
@@ -566,7 +570,7 @@ function JournalContent() {
                       <button
                         type="button"
                         onClick={() => setDeletingId(observation.id)}
-                        className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+                        className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
                       >
                         Delete
                       </button>
@@ -581,7 +585,7 @@ function JournalContent() {
                     width={320}
                     height={240}
                     unoptimized
-                    className="mt-3 h-auto w-full max-w-xs rounded-lg border border-gray-300 dark:border-gray-600"
+                    className="mt-3 h-auto w-full max-w-xs rounded-lg border border-observatory-line"
                   />
                 )}
               </li>
@@ -590,7 +594,7 @@ function JournalContent() {
         )}
       </section>
 
-      <footer className="space-y-1 border-t pt-4 text-xs text-gray-500 dark:text-gray-400">
+      <footer className="space-y-1 border-t pt-4 text-xs text-observatory-muted">
         <p>
           Records are stored in this browser only. Use Export JSON to keep a
           backup.
@@ -608,7 +612,7 @@ export default function JournalPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto w-full max-w-6xl px-3 py-8 text-sm text-gray-500">
+        <main className="mx-auto w-full max-w-6xl px-3 py-8 text-sm text-observatory-muted">
           Loading journal...
         </main>
       }

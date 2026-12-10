@@ -31,16 +31,16 @@ export default function TelescopeSelector() {
       : null;
 
   return (
-    <section className="rounded-xl border border-gray-300 bg-white/60 p-3 dark:border-gray-700 dark:bg-gray-900/40">
+    <section className="rounded-xl border border-observatory-line bg-observatory-900 p-3/40">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold">Your equipment</h2>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-observatory-muted">
             Choosing a telescope changes the suitability ranking.
           </p>
         </div>
         {telescope && magnification !== null && trueField !== null && (
-          <p className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+          <p className="rounded-full border border-observatory-gold/30 bg-observatory-gold/10 px-2 py-1 text-[11px] font-medium text-observatory-gold">
             {magnification.toFixed(0)}× · {trueField.toFixed(2)}° field
           </p>
         )}
@@ -50,7 +50,7 @@ export default function TelescopeSelector() {
         <div>
           <label
             htmlFor="recommendation-telescope"
-            className="block text-xs font-medium text-gray-600 dark:text-gray-300"
+            className="block text-xs font-medium text-observatory-muted"
           >
             Telescope
           </label>
@@ -64,7 +64,7 @@ export default function TelescopeSelector() {
                   : event.target.value,
               );
             }}
-            className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm dark:border-gray-700"
+            className="mt-1 min-h-11 w-full rounded-lg border border-observatory-line bg-transparent px-3 py-2 text-sm"
           >
             <option value="naked-eye">No telescope (naked eye)</option>
             {TELESCOPES.map((entry) => (
@@ -78,7 +78,7 @@ export default function TelescopeSelector() {
         <div>
           <label
             htmlFor="recommendation-eyepiece"
-            className="block text-xs font-medium text-gray-600 dark:text-gray-300"
+            className="block text-xs font-medium text-observatory-muted"
           >
             Eyepiece
           </label>
@@ -87,7 +87,7 @@ export default function TelescopeSelector() {
             value={eyepieceId}
             disabled={!telescope}
             onChange={(event) => setEyepieceId(event.target.value)}
-            className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700"
+            className="mt-1 min-h-11 w-full rounded-lg border border-observatory-line bg-transparent px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             {EYEPIECES.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -98,7 +98,7 @@ export default function TelescopeSelector() {
         </div>
       </div>
 
-      <p className="mt-2 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+      <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
         Representative equipment profiles, not verified product specifications.
         True field assumes a 52° apparent field for the selected eyepiece.
       </p>

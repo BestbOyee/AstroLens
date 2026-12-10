@@ -37,12 +37,12 @@ export default function TimePreviewControl({
   const isPreview = offsetMinutes > 0;
 
   return (
-    <section className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
+    <section className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <label htmlFor={inputId} className="text-sm font-semibold">
           Preview time
         </label>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+        <p className="text-xs text-observatory-muted">
           {formatOffset(offsetMinutes)} ·{" "}
           {referenceTime.toLocaleTimeString(undefined, {
             hour: "numeric",
@@ -64,19 +64,19 @@ export default function TimePreviewControl({
             undefined,
             { hour: "numeric", minute: "2-digit" },
           )}`}
-          className="h-11 w-full accent-sky-500"
+          className="h-11 w-full accent-observatory-gold"
         />
         <button
           type="button"
           onClick={onReset}
           disabled={!isPreview}
-          className="min-h-11 shrink-0 rounded-full border border-gray-300 px-3 text-xs font-medium hover:bg-gray-100 disabled:opacity-40 dark:border-gray-600 dark:hover:bg-gray-800"
+          className="min-h-11 shrink-0 rounded-full border border-observatory-line px-3 text-xs font-medium hover:bg-observatory-800 disabled:opacity-40"
         >
           Now
         </button>
       </div>
 
-      <p className="mt-1 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+      <p className="mt-1 text-[11px] leading-4 text-observatory-muted">
         Target positions, the Sun, the Moon, and the planning sweep are
         recomputed for this time. Weather uses the hourly forecast when it
         covers the hour.

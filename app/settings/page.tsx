@@ -1,6 +1,9 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import Link from "next/link";
+import { useState } from "react";
 
 import LocationSelector from "@/components/LocationSelector";
 import TelescopeSelector from "@/components/recommendations/TelescopeSelector";
@@ -8,6 +11,8 @@ import TelescopesView from "@/components/pages/TelescopesView";
 import DataPrivacy from "@/components/settings/DataPrivacy";
 import HorizonSettings from "@/components/settings/HorizonSettings";
 import { useObservatory } from "@/context/ObservatoryContext";
+import { getTelescope } from "@/data/telescopes";
+import { useUrlHash } from "@/lib/urlState";
 
 const SECTIONS = [
   { id: "location", label: "Location" },
@@ -15,8 +20,17 @@ const SECTIONS = [
   { id: "horizon", label: "Horizon" },
   { id: "data", label: "Data & privacy" },
   { id: "diagnostics", label: "Diagnostics" },
-];
+] as const;
 
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+/**
+ * Settings is an index of independent cards, so only the section the observer
+ * came for is expanded. `#location`, `#equipment`, `#horizon` and `#data` are
+ * linked from the chart, the error page, and onboarding, so the hash opens the
+ * section it points at (read through an external store, which keeps the server
+ * render and hydration in agreement).
+ */
 export default function SettingsPage() {
   const {
     location,
@@ -27,6 +41,39 @@ export default function SettingsPage() {
     horizon,
     telescopeId,
   } = useObservatory();
+
+  const hash = useUrlHash();
+  const [expanded, setExpanded] = useState<Partial<Record<SectionId, boolean>>>(
+    { location: true },
+  );
+
+  const isOpen = (id: SectionId) => expanded[id] ?? hash === id;
+
+  const openSection = (id: SectionId) => {
+    setExpanded((current) => ({ ...current, [id]: true }));
+  };
+
+  const telescope = getTelescope(telescopeId);
+
+  const status: Record<SectionId, string> = {
+    location: `${location.latitude.toFixed(2)}°, ${location.longitude.toFixed(2)}°`,
+    equipment: telescope ? telescope.name : "Naked eye",
+    horizon:
+      horizon.points.length > 0
+        ? `${horizon.points.length} direction${horizon.points.length === 1 ? "" : "s"}`
+        : "Open sky",
+    data: "Stored in this browser",
+    diagnostics: "3 test pages",
+  };
+
+  const sectionProps = (id: SectionId) => ({
+    open: isOpen(id),
+    onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
+      const openNow = event.currentTarget.open;
+      if (openNow === isOpen(id)) return;
+      setExpanded((current) => ({ ...current, [id]: openNow }));
+    },
+  });
 
   return (
     <main className="mx-auto w-full max-w-4xl px-3 py-5 sm:px-6 sm:py-8">
@@ -44,6 +91,7 @@ export default function SettingsPage() {
           <a
             key={section.id}
             href={`#${section.id}`}
+            onClick={() => openSection(section.id)}
             className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
           >
             {section.label}
@@ -51,134 +99,193 @@ export default function SettingsPage() {
         ))}
       </nav>
 
-      <section id="location" className="mt-6 scroll-mt-20 space-y-3">
-        <h2 className="text-lg font-semibold">Location</h2>
-
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-observatory-line bg-observatory-900 p-3">
-          <div>
-            <p className="text-[11px] text-observatory-muted">Latitude</p>
-            <p className="font-semibold tabular-nums">
-              {location.latitude.toFixed(4)}°
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-observatory-muted">Longitude</p>
-            <p className="font-semibold tabular-nums">
-              {location.longitude.toFixed(4)}°
-            </p>
-          </div>
-        </div>
-
-        <label
-          htmlFor="bortle"
-          className="block text-sm font-medium text-observatory-text"
-        >
-          Light pollution
-          <select
-            id="bortle"
-            value={bortleClass}
-            onChange={(event) => setBortleClass(Number(event.target.value))}
-            className="mt-1 min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-base text-observatory-text"
+      <div className="mt-4 space-y-2">
+        <section id="location" className="scroll-mt-20">
+          <details
+            {...sectionProps("location")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
           >
-            {Array.from({ length: 9 }, (_, index) => index + 1).map((level) => (
-              <option key={level} value={level}>
-                Bortle {level}
-                {level === 1
-                  ? " — dark sky"
-                  : level === 9
-                    ? " — inner city"
-                    : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-xs text-observatory-muted">
-          Bortle 1 is darkest, 9 is inner-city. It only adjusts how faint a
-          target can be; it is not measured on site.
-        </p>
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Location</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate tabular-nums">{status.location}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
 
-        <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
-          <LocationSelector
-            location={location}
-            onChange={(next) => {
-              setLocation(next);
-              confirmLocation();
-            }}
-          />
-        </div>
-      </section>
+            <div className="space-y-3 border-t border-observatory-line/70 p-3">
+              <label
+                htmlFor="bortle"
+                className="block text-sm font-medium text-observatory-text"
+              >
+                Light pollution
+                <select
+                  id="bortle"
+                  value={bortleClass}
+                  onChange={(event) =>
+                    setBortleClass(Number(event.target.value))
+                  }
+                  className="mt-1 min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-base text-observatory-text"
+                >
+                  {Array.from({ length: 9 }, (_, index) => index + 1).map(
+                    (level) => (
+                      <option key={level} value={level}>
+                        Bortle {level}
+                        {level === 1
+                          ? " — dark sky"
+                          : level === 9
+                            ? " — inner city"
+                            : ""}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <p className="text-xs text-observatory-muted">
+                Bortle 1 is darkest, 9 is inner-city. It only adjusts how faint
+                a target can be; it is not measured on site.
+              </p>
 
-      <section id="equipment" className="mt-8 scroll-mt-20 space-y-3">
-        <h2 className="text-lg font-semibold">Equipment</h2>
-        <p className="text-xs text-observatory-muted">
-          {telescopeId
-            ? "Suitability, framing, and recommendation scores use your selection."
-            : "No telescope selected: targets are rated for naked eye."}
-        </p>
+              <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
+                <LocationSelector
+                  location={location}
+                  onChange={(next) => {
+                    setLocation(next);
+                    confirmLocation();
+                  }}
+                />
+              </div>
+            </div>
+          </details>
+        </section>
 
-        <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
-          <TelescopeSelector />
-        </div>
+        <section id="equipment" className="scroll-mt-20">
+          <details
+            {...sectionProps("equipment")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Equipment</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.equipment}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
 
-        <details className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
-          <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
-            Browse and compare telescopes
-          </summary>
-          <div className="pt-4">
-            <TelescopesView />
-          </div>
-        </details>
-      </section>
+            <div className="space-y-3 border-t border-observatory-line/70 p-3">
+              <p className="text-xs text-observatory-muted">
+                {telescopeId
+                  ? "Suitability, framing, and recommendation scores use your selection."
+                  : "No telescope selected: targets are rated for naked eye."}
+              </p>
 
-      <section id="horizon" className="mt-8 scroll-mt-20 space-y-3">
-        <h2 className="text-lg font-semibold">Horizon</h2>
-        <p className="text-xs text-observatory-muted">
-          {horizon.points.length > 0
-            ? "Objects below these heights are treated as blocked."
-            : "No horizon saved: the model assumes open sky to 0°."}
-        </p>
-        <HorizonSettings />
-      </section>
+              <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
+                <TelescopeSelector />
+              </div>
 
-      <section id="data" className="mt-8 scroll-mt-20 space-y-3">
-        <h2 className="text-lg font-semibold">Data &amp; privacy</h2>
-        <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
-          <DataPrivacy />
-        </div>
-      </section>
+              <details className="rounded-xl border border-observatory-line bg-observatory-900 p-3 group">
+                <summary className="min-h-11 cursor-pointer text-sm font-medium flex list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                  Browse and compare telescopes
+              <DisclosureChevron />
+            </summary>
+                <div className="pt-4">
+                  <TelescopesView />
+                </div>
+              </details>
+            </div>
+          </details>
+        </section>
 
-      <section id="diagnostics" className="mt-8 scroll-mt-20 space-y-2">
-        <h2 className="text-lg font-semibold">Diagnostics</h2>
-        <p className="text-xs text-observatory-muted">
-          Test and validation pages. Not part of normal observing.
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li>
-            <Link
-              href="/accuracy"
-              className="inline-flex min-h-11 items-center text-observatory-gold underline underline-offset-2"
-            >
-              Scanner accuracy benchmark
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/test-astronomy"
-              className="inline-flex min-h-11 items-center text-observatory-gold underline underline-offset-2"
-            >
-              Visibility model test page
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/test-horizon"
-              className="inline-flex min-h-11 items-center text-observatory-gold underline underline-offset-2"
-            >
-              Horizon segmentation test page
-            </Link>
-          </li>
-        </ul>
-      </section>
+        <section id="horizon" className="scroll-mt-20">
+          <details
+            {...sectionProps("horizon")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Horizon</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.horizon}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+
+            <div className="space-y-3 border-t border-observatory-line/70 p-3">
+              <p className="text-xs text-observatory-muted">
+                {horizon.points.length > 0
+                  ? "Objects below these heights are treated as blocked."
+                  : "No horizon saved: the model assumes open sky to 0°."}
+              </p>
+              <HorizonSettings />
+            </div>
+          </details>
+        </section>
+
+        <section id="data" className="scroll-mt-20">
+          <details
+            {...sectionProps("data")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Data &amp; privacy</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.data}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+
+            <div className="border-t border-observatory-line/70 p-3">
+              <DataPrivacy />
+            </div>
+          </details>
+        </section>
+
+        <section id="diagnostics" className="scroll-mt-20">
+          <details
+            {...sectionProps("diagnostics")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Diagnostics</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.diagnostics}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+
+            <div className="space-y-2 border-t border-observatory-line/70 p-3">
+              <p className="text-xs text-observatory-muted">
+                Test and validation pages. Not part of normal observing.
+              </p>
+              <ul className="text-sm">
+                <li>
+                  <Link
+                    href="/accuracy"
+                    className="inline-flex min-h-11 items-center text-observatory-gold underline underline-offset-2"
+                  >
+                    Scanner accuracy benchmark
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/test-astronomy"
+                    className="inline-flex min-h-11 items-center text-observatory-gold underline underline-offset-2"
+                  >
+                    Visibility model test page
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/test-horizon"
+                    className="inline-flex min-h-11 items-center text-observatory-gold underline underline-offset-2"
+                  >
+                    Horizon segmentation test page
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </details>
+        </section>
+      </div>
     </main>
   );
 }

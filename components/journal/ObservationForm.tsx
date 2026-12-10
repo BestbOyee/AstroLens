@@ -30,10 +30,10 @@ function toDateTimeLocal(date: Date): string {
 }
 
 const inputClass =
-  "mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100";
+  "mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text";
 
 const labelClass =
-  "block text-xs font-medium text-gray-600 dark:text-gray-300";
+  "block text-xs font-medium text-observatory-muted";
 
 export default function ObservationForm({
   initial,
@@ -132,12 +132,12 @@ export default function ObservationForm({
   };
 
   return (
-    <section className="space-y-4 rounded-xl border border-sky-500/40 bg-sky-500/5 p-3 sm:p-5">
+    <section className="space-y-4 rounded-xl border border-observatory-gold/40 bg-observatory-gold/5 p-3 sm:p-5">
       <div>
         <h2 className="text-lg font-semibold">
           {initial ? "Edit observation" : "New observation"}
         </h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+        <p className="text-xs text-observatory-muted">
           Location, Bortle class, and equipment start from your current
           observatory profile. Everything stays in this browser.
         </p>
@@ -204,7 +204,7 @@ export default function ObservationForm({
 
         <div className={labelClass}>
           Magnification
-          <p className="mt-1 flex min-h-11 items-center rounded-lg border border-gray-200 px-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-200">
+          <p className="mt-1 flex min-h-11 items-center rounded-lg border border-observatory-line px-3 text-sm text-observatory-text">
             {magnification === null ? "—" : `${magnification}×`}
           </p>
         </div>
@@ -270,7 +270,7 @@ export default function ObservationForm({
           </select>
         </label>
 
-        <label className="flex min-h-11 items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+        <label className="flex min-h-11 items-center gap-2 text-sm text-observatory-text">
           <input
             type="checkbox"
             checked={located}
@@ -304,14 +304,14 @@ export default function ObservationForm({
           type="button"
           onClick={submit}
           disabled={!canSubmit}
-          className="inline-flex min-h-11 items-center rounded-full bg-sky-600 px-4 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+          className="inline-flex min-h-11 items-center rounded-full bg-observatory-gold px-4 text-sm font-medium text-observatory-950 hover:bg-observatory-gold/90 disabled:opacity-40"
         >
           {initial ? "Save changes" : "Save observation"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-4 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-4 text-sm font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
         >
           Cancel
         </button>

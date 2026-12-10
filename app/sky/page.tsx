@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
@@ -64,11 +66,11 @@ function RecommendationSection({
     <section className="space-y-2">
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+        <p className="text-xs text-observatory-muted">
           {description}
         </p>
       </div>
-      <div className="rounded-xl border border-gray-300 bg-white/40 px-3 sm:px-4 dark:border-gray-700 dark:bg-gray-900/30">
+      <div className="rounded-xl border border-observatory-line bg-observatory-900 px-3 sm:px-4">
         {recommendations.map((recommendation) => (
           <RecommendationRow
             key={recommendation.object.id}
@@ -282,7 +284,7 @@ export default function SkyPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
+    <main className="mx-auto w-full max-w-6xl space-y-5 px-3 py-5 sm:px-6 sm:py-8">
       <header className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -402,8 +404,8 @@ export default function SkyPage() {
       </section>
 
       {report && (
-        <details className="rounded-xl border border-observatory-line bg-observatory-900/60 px-3">
-          <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 text-xs">
+        <details className="group rounded-xl border border-observatory-line bg-observatory-900/60 px-3">
+          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 text-xs [&::-webkit-details-marker]:hidden">
             <span className="font-medium">Conditions</span>
             <span className="text-observatory-muted">
               {report.conditions.sun.label}
@@ -411,6 +413,7 @@ export default function SkyPage() {
                 ? ` · ${referenceWeather.cloudCover.toFixed(0)}% cloud`
                 : ""}
             </span>
+            <DisclosureChevron />
           </summary>
           <div className="pb-2">
             <ConditionsPanel
@@ -435,7 +438,7 @@ export default function SkyPage() {
         </h2>
 
         {!referenceTime ? (
-          <p className="rounded-xl border p-5 text-sm text-gray-500">
+          <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
             Calculating recommendations...
           </p>
         ) : categories && categories.bestNow.length > 0 ? (
@@ -454,16 +457,17 @@ export default function SkyPage() {
             ))}
           </div>
         ) : (
-          <p className="rounded-xl border p-5 text-sm text-gray-500">
+          <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
             No targets are favorably placed under the current model. Check the
             upcoming-transit and blocked sections below.
           </p>
         )}
       </section>
 
-      <details className="rounded-xl border border-observatory-line bg-observatory-900/60 px-3">
-        <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+      <details className="group rounded-xl border border-observatory-line bg-observatory-900/60 px-3">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
           More targets, planning, and blocked objects
+          <DisclosureChevron />
         </summary>
 
         <div className="space-y-4 pt-2">
@@ -533,9 +537,10 @@ export default function SkyPage() {
         </div>
       </details>
 
-      <details className="border-t border-observatory-line pt-2 text-xs text-observatory-muted">
-        <summary className="min-h-11 cursor-pointer content-center">
+      <details className="group border-t border-observatory-line pt-2 text-xs text-observatory-muted">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
           Model notes
+          <DisclosureChevron />
         </summary>
         <div className="space-y-1">
         <p>

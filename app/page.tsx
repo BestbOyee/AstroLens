@@ -191,7 +191,7 @@ export default function Home() {
             {best.map((recommendation) => (
               <li key={recommendation.object.id}>
                 <Link
-                  href="/sky"
+                  href={`/objects/${recommendation.object.id}`}
                   className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 hover:bg-observatory-950/60"
                 >
                   <div className="min-w-0">

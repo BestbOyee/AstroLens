@@ -30,12 +30,12 @@ export default function WeatherPanel({
   lastUpdated,
 }: WeatherPanelProps) {
   return (
-    <section className="space-y-3 rounded-xl border p-4">
+    <section className="space-y-3 rounded-xl border border-observatory-line p-4">
       <div>
-        <h2 className="text-xl font-semibold">
+        <h2 className="text-lg font-semibold">
           Current weather
         </h2>
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-observatory-muted">
           Live conditions for your selected observing coordinates
         </p>
       </div>
@@ -61,45 +61,45 @@ export default function WeatherPanel({
 
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
-              <p className="text-sm text-gray-500">Temperature</p>
+              <p className="text-sm text-observatory-muted">Temperature</p>
               <p className="text-lg font-semibold">
                 {weather.temperatureC.toFixed(1)} °C
               </p>
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">Cloud cover</p>
+              <p className="text-sm text-observatory-muted">Cloud cover</p>
               <p className="text-lg font-semibold">
                 {weather.cloudCover}%
               </p>
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">Humidity</p>
+              <p className="text-sm text-observatory-muted">Humidity</p>
               <p className="text-lg font-semibold">
                 {weather.relativeHumidity}%
               </p>
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">Wind</p>
+              <p className="text-sm text-observatory-muted">Wind</p>
               <p className="text-lg font-semibold">
                 {weather.windSpeedKmh.toFixed(1)} km/h
               </p>
             </div>
           </div>
 
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-observatory-muted">
             Provider time: {weather.time.replace("T", " ")}
           </p>
 
           {lastUpdated && (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-observatory-muted">
               Retrieved: {lastUpdated.toLocaleTimeString()}
             </p>
           )}
 
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-observatory-muted">
             Cloud cover is a forecast-model estimate and may not match
             conditions at your exact viewing spot.
           </p>

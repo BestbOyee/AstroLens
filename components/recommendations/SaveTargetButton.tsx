@@ -25,7 +25,7 @@ export default function SaveTargetButton({
       } ${
         saved
           ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-          : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          : "border-observatory-line text-observatory-muted hover:bg-observatory-800 hover:text-observatory-text"
       }`}
     >
       <span aria-hidden="true">{saved ? "★" : "☆"}</span>

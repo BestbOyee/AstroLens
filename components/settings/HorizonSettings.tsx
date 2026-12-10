@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import { useState } from "react";
 
 import CameraCalibrationPanel from "@/components/CameraCalibrationPanel";
@@ -128,9 +130,10 @@ export default function HorizonSettings() {
         </section>
       )}
 
-      <details className="rounded-xl border border-observatory-line p-3">
-        <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+      <details className="rounded-xl border border-observatory-line p-3 group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
           Edit obstruction heights manually
+          <DisclosureChevron />
         </summary>
         <div className="pt-3">
           <HorizonEditor profile={horizon} onChange={setHorizon} />

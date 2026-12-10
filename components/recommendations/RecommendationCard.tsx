@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
 import type { ObservingWindow } from "@/lib/observingWindows";
 import SaveTargetButton from "@/components/recommendations/SaveTargetButton";
 import {
@@ -53,9 +54,9 @@ function formatDuration(minutes: number): string {
 
 function scoreTone(score: number): string {
   if (score >= 70) return "bg-emerald-500";
-  if (score >= 45) return "bg-sky-500";
+  if (score >= 45) return "bg-observatory-gold";
   if (score >= 25) return "bg-amber-500";
-  return "bg-rose-500";
+  return "bg-observatory-blocked";
 }
 
 function statusTone(status: ObservingRecommendation["visibilityStatus"]): string {
@@ -66,7 +67,7 @@ function statusTone(status: ObservingRecommendation["visibilityStatus"]): string
     return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
   }
 
-  return "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300";
+  return "border-observatory-blocked/40 bg-observatory-blocked/10 text-observatory-blocked";
 }
 
 function CategoryScore({
@@ -79,14 +80,14 @@ function CategoryScore({
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] text-gray-500 dark:text-gray-400">
+        <span className="text-[11px] text-observatory-muted">
           {label}
         </span>
         <span className="text-[11px] font-medium tabular-nums">
           {value === null ? "—" : value}
         </span>
       </div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-observatory-800">
         {value !== null && (
           <div
             className={`h-full rounded-full ${scoreTone(value)}`}
@@ -126,11 +127,11 @@ export function RecommendationCard({
   );
 
   return (
-    <article className="min-w-0 rounded-xl border border-gray-300 bg-white/60 p-4 sm:p-5 dark:border-gray-700 dark:bg-gray-900/40">
+    <article className="min-w-0 rounded-xl border border-observatory-line bg-observatory-900 p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
               {rank ? `Rank #${rank} · ` : ""}
               {object.type}
             </p>
@@ -142,7 +143,7 @@ export function RecommendationCard({
           </div>
 
           <h3 className="mt-1 text-lg font-semibold">{object.name}</h3>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-1 text-sm text-observatory-muted">
             {recommendation.explanation}
           </p>
         </div>
@@ -151,13 +152,13 @@ export function RecommendationCard({
           <p className="text-2xl font-bold tabular-nums">
             {recommendation.score}
           </p>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] text-observatory-muted">
             {ratingLabel}
           </p>
         </div>
       </div>
 
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-observatory-800">
         <div
           className={`h-full rounded-full ${scoreTone(recommendation.score)}`}
           style={{ width: `${recommendation.score}%` }}
@@ -166,7 +167,7 @@ export function RecommendationCard({
 
       <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] text-observatory-muted">
             Altitude
           </p>
           <p className="mt-0.5 font-semibold tabular-nums">
@@ -174,7 +175,7 @@ export function RecommendationCard({
           </p>
         </div>
         <div>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] text-observatory-muted">
             Azimuth
           </p>
           <p className="mt-0.5 font-semibold tabular-nums">
@@ -182,7 +183,7 @@ export function RecommendationCard({
           </p>
         </div>
         <div>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] text-observatory-muted">
             Motion
           </p>
           <p className="mt-0.5 font-semibold capitalize">
@@ -192,7 +193,7 @@ export function RecommendationCard({
           </p>
         </div>
         <div>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] text-observatory-muted">
             Next transit
           </p>
           <p className="mt-0.5 font-semibold tabular-nums">
@@ -204,7 +205,7 @@ export function RecommendationCard({
       </div>
 
       {window && referenceTime && (
-        <p className="mt-3 text-xs leading-5 text-gray-600 dark:text-gray-300">
+        <p className="mt-3 text-xs leading-5 text-observatory-muted">
           <span className="font-medium">Best window: </span>
           {formatWindowRange(window, referenceTime, referenceIsNow)}
           {" · peaks "}
@@ -222,7 +223,7 @@ export function RecommendationCard({
       )}
 
       {equipment.available && (
-        <p className="mt-3 text-xs leading-5 text-gray-600 dark:text-gray-300">
+        <p className="mt-3 text-xs leading-5 text-observatory-muted">
           <span className="font-medium">Equipment: </span>
           {equipment.summary}
         </p>
@@ -230,14 +231,14 @@ export function RecommendationCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Link
-          href={`/sky/3d?target=${encodeURIComponent(object.id)}`}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-sky-700 underline underline-offset-2 hover:text-sky-600 dark:text-sky-300 dark:hover:text-sky-200"
+          href={`/sky?view=3d&target=${encodeURIComponent(object.id)}`}
+          className="inline-flex min-h-11 items-center text-sm font-medium text-observatory-gold underline underline-offset-2 hover:text-observatory-text"
         >
           Open in 3D sky
         </Link>
         <Link
           href={`/objects/${object.id}`}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-gray-600 underline underline-offset-2 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-observatory-gold underline underline-offset-2 hover:text-observatory-text"
         >
           Object details
         </Link>
@@ -249,9 +250,10 @@ export function RecommendationCard({
         )}
       </div>
 
-      <details className="mt-2 border-t border-gray-200 pt-3 dark:border-gray-700">
-        <summary className="cursor-pointer text-sm font-medium">
+      <details className="group mt-2 border-t border-observatory-line pt-3">
+        <summary className="flex cursor-pointer list-none items-center gap-1 text-sm font-medium hover:text-observatory-gold [&::-webkit-details-marker]:hidden">
           Why this target?
+          <DisclosureChevron className="h-3 w-3" />
         </summary>
 
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -259,7 +261,7 @@ export function RecommendationCard({
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-300">
               Positive factors
             </p>
-            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-gray-600 dark:text-gray-300">
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-observatory-muted">
               {recommendation.positives.map((reason) => (
                 <li key={reason}>{reason}</li>
               ))}
@@ -271,13 +273,13 @@ export function RecommendationCard({
               Limitations
             </p>
             {recommendation.limitations.length > 0 ? (
-              <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-gray-600 dark:text-gray-300">
+              <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-observatory-muted">
                 {recommendation.limitations.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-2 text-xs text-observatory-muted">
                 No major limitation in the current model.
               </p>
             )}
@@ -313,7 +315,7 @@ export function RecommendationCard({
 
         {(recommendation.surfaceBrightness !== null ||
           equipment.trueFieldOfViewDegrees !== null) && (
-          <p className="mt-3 text-[11px] leading-5 text-gray-500 dark:text-gray-400">
+          <p className="mt-3 text-[11px] leading-5 text-observatory-muted">
             {recommendation.surfaceBrightness !== null &&
               `Mean surface brightness ${recommendation.surfaceBrightness.toFixed(1)} mag/arcsec² (derived from integrated magnitude and published angular size). `}
             {equipment.trueFieldOfViewDegrees !== null &&
@@ -321,7 +323,7 @@ export function RecommendationCard({
           </p>
         )}
 
-        <p className="mt-3 text-[11px] leading-5 text-gray-500 dark:text-gray-400">
+        <p className="mt-3 text-[11px] leading-5 text-observatory-muted">
           The score is a comparative suitability index, not a probability of
           detection. Weather values are forecast-model estimates.
         </p>
@@ -351,28 +353,28 @@ export function RecommendationRow({
   const { object, transit } = recommendation;
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-gray-200 py-3 last:border-0 dark:border-gray-700">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-observatory-line py-3 last:border-0">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <p className="truncate text-sm font-semibold">{object.name}</p>
-          <span className="text-[11px] capitalize text-gray-500 dark:text-gray-400">
+          <span className="text-[11px] capitalize text-observatory-muted">
             {object.type}
           </span>
-          <span className="text-[11px] text-gray-500 dark:text-gray-400">
+          <span className="text-[11px] text-observatory-muted">
             {getVisibilityStatusLabel(recommendation.visibilityStatus)}
           </span>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-gray-600 dark:text-gray-300">
+        <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-observatory-muted">
           {recommendation.explanation}
         </p>
         {transit && (
-          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-[11px] text-observatory-muted">
             Next transit {formatTime(transit.time)} ·{" "}
             {formatDuration(transit.minutesAway)}
           </p>
         )}
         {window && referenceTime && (
-          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-[11px] text-observatory-muted">
             Best window {formatWindowRange(window, referenceTime, referenceIsNow)}{" "}
             · peak{" "}
             {window.peakAltitude.toFixed(0)}°
@@ -396,15 +398,15 @@ export function RecommendationRow({
           <button
             type="button"
             onClick={onRemove}
-            className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+            className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 hover:text-observatory-text"
           >
             Remove
           </button>
         )}
         {recommendation.visibilityStatus !== "below-horizon" && (
           <Link
-            href={`/sky/3d?target=${encodeURIComponent(object.id)}`}
-            className="inline-flex min-h-11 items-center text-xs font-medium text-sky-700 underline underline-offset-2 hover:text-sky-600 dark:text-sky-300 dark:hover:text-sky-200"
+            href={`/sky?view=3d&target=${encodeURIComponent(object.id)}`}
+            className="inline-flex min-h-11 items-center text-xs font-medium text-observatory-gold underline underline-offset-2 hover:text-observatory-text"
           >
             Open 3D
           </Link>

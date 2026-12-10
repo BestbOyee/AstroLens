@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import { useMemo } from "react";
 import Link from "next/link";
 
@@ -92,10 +94,11 @@ export default function ObjectVisibility({
       </p>
 
       {recommendation.limitations.length > 0 && (
-        <details className="rounded-lg border border-observatory-line px-3">
-          <summary className="min-h-11 cursor-pointer content-center text-xs font-medium">
+        <details className="rounded-lg border border-observatory-line px-3 group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium [&::-webkit-details-marker]:hidden">
             {recommendation.limitations.length} limitation
             {recommendation.limitations.length === 1 ? "" : "s"}
+            <DisclosureChevron />
           </summary>
           <ul className="space-y-1 pb-2 text-xs leading-5 text-observatory-muted">
             {recommendation.limitations.map((limitation) => (

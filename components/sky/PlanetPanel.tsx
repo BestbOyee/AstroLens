@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import { useMemo } from "react";
 import Link from "next/link";
 
@@ -389,9 +391,10 @@ export default function PlanetPanel({
             </Link>
           </div>
 
-          <details className="text-[11px] leading-4 text-observatory-muted">
-            <summary className="min-h-11 cursor-pointer content-center">
+          <details className="text-[11px] leading-4 text-observatory-muted group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
               How this is calculated
+              <DisclosureChevron />
             </summary>
             <p className="pt-1">
               Angular diameter comes from the planet&apos;s equatorial radius

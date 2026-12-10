@@ -67,10 +67,10 @@ function PassCard({
   displayName: string;
 }) {
   return (
-    <li className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
+    <li className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
             {displayName}
           </p>
           <h3 className="mt-0.5 text-base font-semibold">
@@ -83,7 +83,7 @@ function PassCard({
           className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-medium ${
             pass.visible
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-              : "border-gray-400/40 bg-gray-500/10 text-gray-600 dark:text-gray-400"
+              : "border-observatory-line/60 bg-observatory-800 text-observatory-muted dark:text-observatory-muted"
           }`}
         >
           {pass.visible ? "Visible" : "Not visible"}
@@ -92,7 +92,7 @@ function PassCard({
 
       <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
         <p>
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">
+          <span className="block text-[10px] uppercase tracking-[0.14em] text-observatory-muted">
             Max elevation
           </span>
           <span className="font-medium tabular-nums">
@@ -100,7 +100,7 @@ function PassCard({
           </span>
         </p>
         <p>
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">
+          <span className="block text-[10px] uppercase tracking-[0.14em] text-observatory-muted">
             Duration
           </span>
           <span className="font-medium tabular-nums">
@@ -108,7 +108,7 @@ function PassCard({
           </span>
         </p>
         <p>
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">
+          <span className="block text-[10px] uppercase tracking-[0.14em] text-observatory-muted">
             Path
           </span>
           <span className="font-medium">
@@ -117,7 +117,7 @@ function PassCard({
           </span>
         </p>
         <p>
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">
+          <span className="block text-[10px] uppercase tracking-[0.14em] text-observatory-muted">
             Peak
           </span>
           <span className="font-medium">
@@ -127,7 +127,7 @@ function PassCard({
         </p>
       </div>
 
-      <p className="mt-2 text-xs leading-5 text-gray-600 dark:text-gray-300">
+      <p className="mt-2 text-xs leading-5 text-observatory-muted">
         {passNote(pass)}
       </p>
     </li>
@@ -146,9 +146,9 @@ function TleRow({
   const age = tleAgeDays(record, now);
 
   return (
-    <li className="flex flex-wrap items-baseline justify-between gap-1 border-t border-gray-300/60 py-1.5 text-xs first:border-t-0 dark:border-gray-700/60">
+    <li className="flex flex-wrap items-baseline justify-between gap-1 border-t border-observatory-line/60 py-1.5 text-xs first:border-t-0">
       <span className="font-medium">{displayName}</span>
-      <span className="text-gray-500 dark:text-gray-400">
+      <span className="text-observatory-muted">
         epoch {formatDate(record.epoch)} · {formatAge(age)}
         {age > 7 ? " · SGP4 accuracy has degraded" : ""}
       </span>
@@ -239,13 +239,13 @@ export default function SatellitesView() {
           return (
             <div
               key={satellite.noradId}
-              className="rounded-xl border border-gray-300 bg-white/40 p-3 dark:border-gray-700 dark:bg-gray-900/30"
+              className="rounded-xl border border-observatory-line bg-observatory-900 p-3"
             >
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-observatory-muted">
                 {satellite.category}
               </p>
               <p className="mt-0.5 text-sm font-semibold">{satellite.name}</p>
-              <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">
+              <p className="mt-1 text-xs leading-5 text-observatory-muted">
                 {next
                   ? `Next visible: ${formatDate(next.start)} ${formatTime(next.start)} · ${next.maxElevation.toFixed(0)}°`
                   : records[satellite.noradId]
@@ -266,19 +266,19 @@ export default function SatellitesView() {
           aria-pressed={visibleOnly}
           className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
             visibleOnly
-              ? "border-sky-500/60 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-              : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+              ? "border-observatory-gold/50 bg-observatory-gold/10 text-observatory-gold"
+              : "border-observatory-line text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
           }`}
         >
           Visible passes only
         </button>
 
-        <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+        <label className="flex items-center gap-2 text-xs text-observatory-muted">
           Window
           <select
             value={days}
             onChange={(event) => setDays(Number(event.target.value))}
-            className="min-h-11 rounded-lg border border-gray-300 bg-white px-2 text-sm dark:border-gray-600 dark:bg-gray-900"
+            className="min-h-11 rounded-lg border border-observatory-line bg-observatory-950 px-2 text-sm"
           >
             {WINDOW_OPTIONS.map((option) => (
               <option key={option} value={option}>
@@ -288,19 +288,19 @@ export default function SatellitesView() {
           </select>
         </label>
 
-        <span className="text-xs text-gray-500 dark:text-gray-400">
+        <span className="text-xs text-observatory-muted">
           {shown.length} pass{shown.length === 1 ? "" : "es"}
         </span>
       </div>
 
       {passes.length === 0 ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
           {loading
             ? "Fetching TLEs and computing passes..."
             : "No passes above 10° in this window. Try a longer window."}
         </p>
       ) : shown.length === 0 ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
           No visible passes in this window. Turn off the filter to see every
           geometry, including passes in daylight or Earth&apos;s shadow.
         </p>
@@ -321,9 +321,9 @@ export default function SatellitesView() {
       )}
 
       {tleRecords.length > 0 && now && (
-        <section className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
+        <section className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
           <h2 className="text-sm font-semibold">Element sets</h2>
-          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-[11px] text-observatory-muted">
             SGP4 accuracy degrades as a TLE ages; passes are approximate,
             especially more than a week after the epoch.
           </p>
@@ -344,7 +344,7 @@ export default function SatellitesView() {
         </section>
       )}
 
-      <footer className="space-y-1 border-t pt-4 text-xs text-gray-500 dark:text-gray-400">
+      <footer className="space-y-1 border-t pt-4 text-xs text-observatory-muted">
         <p>
           TLEs come from the public tle.ivanstanojevic.me mirror and are cached
           in this browser for six hours. Passes are computed locally with SGP4

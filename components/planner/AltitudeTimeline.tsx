@@ -97,14 +97,14 @@ export default function AltitudeTimeline({
 
   if (series.length === 0) {
     return (
-      <p className="rounded-xl border border-slate-800 bg-[#050914] p-6 text-center text-sm text-slate-400">
+      <p className="rounded-xl border border-observatory-line bg-[#050914] p-6 text-center text-sm text-observatory-muted">
         No scheduled targets to plot.
       </p>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-[#050914] p-3 text-slate-100 sm:p-4">
+    <div className="rounded-2xl border border-observatory-line bg-[#050914] p-3 text-observatory-text sm:p-4">
       <div className="overflow-x-auto">
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -196,15 +196,6 @@ export default function AltitudeTimeline({
             strokeWidth={1.5}
             strokeDasharray="6 4"
           />
-          <text
-            x={PAD_LEFT + 6}
-            y={y(minAltitude) - 6}
-            fontSize={11}
-            fill="#fbbf24"
-          >
-            {minAltitude}° minimum
-          </text>
-
           <g clipPath="url(#altitude-plot)">
             {series.map((item) => {
               if (hidden.has(item.id) || item.points.length === 0) return null;
@@ -242,6 +233,26 @@ export default function AltitudeTimeline({
               );
             })}
           </g>
+
+          {/* Drawn last, with a backing plate, so no series line covers it and
+              it stays inside the initial viewport of the scrollable chart. */}
+          <rect
+            x={PAD_LEFT + 3}
+            y={y(minAltitude) - 15}
+            width={70}
+            height={14}
+            rx={3}
+            fill="#050914"
+            opacity={0.85}
+          />
+          <text
+            x={PAD_LEFT + 7}
+            y={y(minAltitude) - 5}
+            fontSize={11}
+            fill="#fbbf24"
+          >
+            {minAltitude}° minimum
+          </text>
         </svg>
       </div>
 
@@ -257,8 +268,8 @@ export default function AltitudeTimeline({
               aria-pressed={!isHidden}
               className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs ${
                 isHidden
-                  ? "border-slate-700 text-slate-500"
-                  : "border-slate-600 text-slate-200"
+                  ? "border-observatory-line text-observatory-muted"
+                  : "border-observatory-line text-observatory-text"
               }`}
             >
               <span
@@ -272,7 +283,7 @@ export default function AltitudeTimeline({
         })}
       </div>
 
-      <p className="mt-2 text-[11px] leading-4 text-slate-400">
+      <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
         Solid lines are target altitude; dashed lines are the obstruction
         altitude at that target&apos;s azimuth. Shaded bands mark twilight, and
         the amber line is the minimum observing altitude.

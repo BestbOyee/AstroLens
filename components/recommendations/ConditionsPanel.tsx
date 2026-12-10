@@ -7,6 +7,7 @@ export default function ConditionsPanel({
   weatherLoading,
   weatherIsForecast = false,
   bortleClass,
+  compact = false,
 }: {
   conditions: ObservingReport["conditions"];
   weather: WeatherInput | null;
@@ -14,28 +15,32 @@ export default function ConditionsPanel({
   /** True when `weather` is the hourly forecast for a previewed time. */
   weatherIsForecast?: boolean;
   bortleClass: number;
+  /** Two columns on phones, for pages that already scroll a long way. */
+  compact?: boolean;
 }) {
   const { sun, moon, weather: weatherAssessment } = conditions;
 
   return (
-    <section className="rounded-xl border border-gray-300 bg-white/50 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <section className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
+      <div
+        className={`grid gap-3 ${compact ? "grid-cols-2" : "sm:grid-cols-2"} lg:grid-cols-4`}
+      >
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
             Sky darkness
           </p>
           <p className="mt-1 text-sm font-semibold">{sun.label}</p>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-observatory-muted">
             Sun {sun.altitude.toFixed(1)}° · Bortle {bortleClass}
           </p>
         </div>
 
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
             Moon
           </p>
           <p className="mt-1 text-sm font-semibold">{moon.phase}</p>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-observatory-muted">
             {(moon.illumination * 100).toFixed(0)}% illuminated ·{" "}
             {moon.altitude > 0
               ? `${moon.altitude.toFixed(1)}° altitude`
@@ -44,7 +49,7 @@ export default function ConditionsPanel({
         </div>
 
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
             Weather
           </p>
           {weatherAssessment.available && weather ? (
@@ -53,7 +58,7 @@ export default function ConditionsPanel({
                 {weather.cloudCover.toFixed(0)}% cloud ·{" "}
                 {weather.relativeHumidity.toFixed(0)}% humidity
               </p>
-              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-0.5 text-xs text-observatory-muted">
                 {weather.windSpeedKmh.toFixed(0)} km/h wind
                 {weather.visibilityKm !== undefined
                   ? ` · ${weather.visibilityKm.toFixed(0)} km visibility`
@@ -61,7 +66,7 @@ export default function ConditionsPanel({
               </p>
             </>
           ) : weatherLoading ? (
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <p className="mt-1 text-xs text-observatory-muted">
               Checking the local forecast...
             </p>
           ) : (
@@ -73,7 +78,7 @@ export default function ConditionsPanel({
         </div>
 
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
             Model confidence
           </p>
           <p className="mt-1 text-sm font-semibold">
@@ -83,7 +88,7 @@ export default function ConditionsPanel({
                 ? `Weather factor ${Math.round(weatherAssessment.factor * 100)}/100`
                 : "Weather excluded"}
           </p>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-observatory-muted">
             {moon.altitude > 0
               ? "Moon interference is evaluated per target."
               : "Moon is below the horizon; no lunar penalty."}
@@ -91,7 +96,7 @@ export default function ConditionsPanel({
         </div>
       </div>
 
-      <p className="mt-3 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+      <p className="mt-3 text-[11px] leading-4 text-observatory-muted">
         {weatherIsForecast
           ? "Weather shown is the hourly Open-Meteo forecast for the selected time, not a current measurement. "
           : "Weather is an Open-Meteo forecast-model estimate, not an on-site measurement. "}

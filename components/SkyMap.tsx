@@ -60,9 +60,9 @@ export default function SkyMap({
   );
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-800 bg-[#050914] text-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 sm:px-4">
-        <p className="text-[11px] text-slate-400">
+    <section className="overflow-hidden rounded-2xl border border-observatory-line bg-[#050914] text-observatory-text">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-observatory-line px-3 py-2 sm:px-4">
+        <p className="text-[11px] text-observatory-muted">
           North-up · {stars.length} stars above horizon
         </p>
 
@@ -73,8 +73,8 @@ export default function SkyMap({
             aria-pressed={showConstellations}
             className={`min-h-9 rounded-full border px-2.5 ${
               showConstellations
-                ? "border-sky-700 bg-sky-950 text-sky-200"
-                : "border-slate-700 text-slate-400"
+                ? "border-observatory-gold/60 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line text-observatory-muted"
             }`}
           >
             Constellations
@@ -85,8 +85,8 @@ export default function SkyMap({
             aria-pressed={showStarNames}
             className={`min-h-9 rounded-full border px-2.5 ${
               showStarNames
-                ? "border-sky-700 bg-sky-950 text-sky-200"
-                : "border-slate-700 text-slate-400"
+                ? "border-observatory-gold/60 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line text-observatory-muted"
             }`}
           >
             Star names
@@ -295,9 +295,9 @@ export default function SkyMap({
           />
         </svg>
 
-        <div className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-slate-400">
+        <div className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-observatory-muted">
           <span className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-white" />
+            <span className="h-2 w-2 rounded-full bg-observatory-950" />
             Catalog star
           </span>
           <span className="flex items-center gap-2">
@@ -311,40 +311,40 @@ export default function SkyMap({
         </div>
       </div>
 
-      <div className="border-t border-slate-800 px-5 py-4 sm:px-6">
+      <div className="border-t border-observatory-line px-5 py-4 sm:px-6">
         {selected ? (
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-semibold text-white">{selected.name}</h3>
-                <p className="mt-1 text-sm capitalize text-slate-400">
+                <p className="mt-1 text-sm capitalize text-observatory-muted">
                   {selected.type}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}
-                className="text-sm text-slate-400 hover:text-white"
+                className="text-sm text-observatory-muted hover:text-white"
               >
                 Clear selection
               </button>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-3">
               <div>
-                <p className="text-xs text-slate-500">Altitude</p>
+                <p className="text-xs text-observatory-muted">Altitude</p>
                 <p className="mt-1 font-medium">
                   {selected.altitude.toFixed(1)}°
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Azimuth</p>
+                <p className="text-xs text-observatory-muted">Azimuth</p>
                 <p className="mt-1 font-medium">
                   {selected.azimuth.toFixed(1)}°
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Score</p>
-                <p className="mt-1 font-medium text-sky-400">
+                <p className="text-xs text-observatory-muted">Score</p>
+                <p className="mt-1 font-medium text-observatory-accent">
                   {selected.score === undefined
                     ? "—"
                     : `${Math.round(selected.score)}/100`}
@@ -353,13 +353,13 @@ export default function SkyMap({
             </div>
           </div>
         ) : (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-observatory-muted">
             Select a highlighted target on the chart to inspect its observing score.
           </p>
         )}
 
         {visibleTargets.length === 0 && (
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-observatory-muted">
             No recommended targets are currently above the horizon.
           </p>
         )}

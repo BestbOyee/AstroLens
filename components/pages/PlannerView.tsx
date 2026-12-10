@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 
@@ -240,34 +242,34 @@ export default function PlannerView() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+      <section className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <label className="block text-xs font-medium text-observatory-muted">
             Night
             <input
               type="date"
               value={effectiveDateValue ?? ""}
               onChange={(event) => setDateValue(event.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             />
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             Start time
             <input
               type="time"
               value={startTimeValue}
               onChange={(event) => setStartTimeValue(event.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             />
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             Session length
             <select
               value={durationHours}
               onChange={(event) => setDurationHours(Number(event.target.value))}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             >
               {DURATION_OPTIONS.map((hours) => (
                 <option key={hours} value={hours}>
@@ -277,12 +279,12 @@ export default function PlannerView() {
             </select>
           </label>
 
-          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">
+          <label className="block text-xs font-medium text-observatory-muted">
             Minimum altitude
             <select
               value={minAltitude}
               onChange={(event) => setMinAltitude(Number(event.target.value))}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-sm text-observatory-text"
             >
               {MIN_ALTITUDE_OPTIONS.map((altitude) => (
                 <option key={altitude} value={altitude}>
@@ -293,10 +295,9 @@ export default function PlannerView() {
           </label>
         </div>
 
-        <p className="mt-2 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
-          Targets are scheduled only when the assessment model says they are
-          observable, they are above the minimum altitude, and the Sun is below
-          civil twilight. Times are accurate to the ten-minute sweep.
+        <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
+          Only targets above the minimum altitude, with the Sun below civil
+          twilight, are scheduled. Times follow a ten-minute sweep.
         </p>
       </section>
 
@@ -307,25 +308,28 @@ export default function PlannerView() {
           weatherLoading={weatherLoading}
           weatherIsForecast={sessionWeatherIsForecast}
           bortleClass={bortleClass}
+          compact
         />
       )}
 
       {!plan ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-gray-500">
-          Building the session plan...
+        <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
+          {sessionStart
+            ? "Building the session plan…"
+            : "Choose a night and a start time to build a plan."}
         </p>
       ) : (
         <>
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-xl font-semibold">Altitude timeline</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <h2 className="text-lg font-semibold">Altitude timeline</h2>
+                <p className="text-sm text-observatory-muted">
                   {formatRange(plan.start, plan.end)} · minimum{" "}
                   {plan.minAltitude}°
                 </p>
               </div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
+              <p className="text-sm text-observatory-muted">
                 {plan.entries.length} scheduled target
                 {plan.entries.length === 1 ? "" : "s"}
               </p>
@@ -346,25 +350,25 @@ export default function PlannerView() {
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-xl font-semibold">Observing schedule</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <h2 className="text-lg font-semibold">Observing schedule</h2>
+                <p className="text-sm text-observatory-muted">
                   Ordered by when each target is usable and how soon its window
-                  closes. Reorder manually if you prefer.
+                  closes. Arrows reorder.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSessionStarted((current) => !current)}
-                className="inline-flex min-h-11 items-center rounded-full border border-sky-500/60 px-4 text-xs font-medium text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950"
+                className="inline-flex min-h-11 items-center rounded-full border border-observatory-gold/50 px-4 text-xs font-medium text-observatory-gold hover:bg-observatory-gold/10"
               >
                 {sessionStarted ? "End session" : "Start session"}
               </button>
             </div>
 
             {sessionStarted && (
-              <div className="rounded-xl border border-sky-500/40 bg-sky-500/5 p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-600 dark:text-sky-300">
+              <div className="rounded-xl border border-observatory-gold/40 bg-observatory-gold/5 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-gold">
                   Session in progress
                 </p>
 
@@ -373,7 +377,7 @@ export default function PlannerView() {
                     <p className="mt-1 text-lg font-semibold">
                       Now: {currentEntry.object.name}
                     </p>
-                    <p className="text-sm text-gray-600 dark:text-gray-300">
+                    <p className="text-sm text-observatory-muted">
                       {formatRange(currentEntry.start, currentEntry.end)} ·{" "}
                       {minutesUntil(currentEntry.end)} min left
                     </p>
@@ -383,21 +387,21 @@ export default function PlannerView() {
                     <p className="mt-1 text-lg font-semibold">
                       Next: {nextEntry.object.name}
                     </p>
-                    <p className="text-sm text-gray-600 dark:text-gray-300">
+                    <p className="text-sm text-observatory-muted">
                       Starts {formatTime(nextEntry.start)} · in{" "}
                       {minutesUntil(nextEntry.start)} min
                     </p>
                   </>
                 ) : (
-                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                  <p className="mt-1 text-sm text-observatory-muted">
                     No scheduled targets remain in this session.
                   </p>
                 )}
 
                 {currentEntry && (
                   <Link
-                    href={`/sky/3d?target=${encodeURIComponent(currentEntry.object.id)}`}
-                    className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-sky-700 underline underline-offset-2 dark:text-sky-300"
+                    href={`/sky?view=3d&target=${encodeURIComponent(currentEntry.object.id)}`}
+                    className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-observatory-gold underline underline-offset-2"
                   >
                     Find it in the 3D sky
                   </Link>
@@ -406,7 +410,7 @@ export default function PlannerView() {
             )}
 
             {orderedEntries.length === 0 ? (
-              <p className="rounded-xl border p-5 text-sm text-gray-500">
+              <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
                 No targets clear your horizon and the {plan.minAltitude}°
                 minimum during this window. Try a longer session, a lower
                 minimum altitude, or another night.
@@ -422,47 +426,57 @@ export default function PlannerView() {
                   return (
                     <li
                       key={entry.object.id}
-                      className={`rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30 ${
+                      className={`rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4 ${
                         status ? "opacity-60" : ""
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
                             {index + 1} · {formatRange(entry.start, entry.end)}
                           </p>
                           <h3 className="mt-0.5 text-base font-semibold">
                             {entry.object.name}
                           </h3>
-                          <p className="text-xs capitalize text-gray-500 dark:text-gray-400">
-                            {entry.object.type} ·{" "}
-                            {getRecommendationRatingLabel(entry.rating)} · score{" "}
-                            {entry.score}
-                          </p>
-                          <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">
-                            {entry.reason}
-                          </p>
-                          <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                            Usable {formatRange(entry.window.start, entry.window.end)}{" "}
-                            · highest {entry.window.peakAltitude.toFixed(0)}° at{" "}
-                            {formatTime(entry.window.peakTime)}
-                          </p>
-                          {target?.firstAboveHorizon &&
-                            target.lastAboveHorizon && (
-                              <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-                                Clears your horizon{" "}
-                                {formatRange(
-                                  target.firstAboveHorizon,
-                                  target.lastAboveHorizon,
-                                )}
-                                {target.firstAboveMinimum &&
-                                  target.lastAboveMinimum &&
-                                  ` · above ${plan.minAltitude}° ${formatRange(
-                                    target.firstAboveMinimum,
-                                    target.lastAboveMinimum,
-                                  )}`}
-                              </p>
-                            )}
+                          <div className="flex flex-wrap items-center gap-x-2">
+                            <p className="text-xs capitalize text-observatory-muted">
+                              {entry.object.type} ·{" "}
+                              {getRecommendationRatingLabel(entry.rating)} · score{" "}
+                              {entry.score}
+                            </p>
+                            <details className="group min-w-0">
+                              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1 text-[11px] text-observatory-muted hover:text-observatory-text [&::-webkit-details-marker]:hidden">
+                                Why · usable{" "}
+                                {formatRange(entry.window.start, entry.window.end)}
+                                <DisclosureChevron />
+                              </summary>
+                              <div className="pb-1">
+                                <p className="text-xs leading-5 text-observatory-muted">
+                                  {entry.reason}
+                                </p>
+                                <p className="mt-1 text-[11px] text-observatory-muted">
+                                  Highest {entry.window.peakAltitude.toFixed(0)}°
+                                  at {formatTime(entry.window.peakTime)}
+                                </p>
+                                {target?.firstAboveHorizon &&
+                                  target.lastAboveHorizon && (
+                                    <p className="mt-0.5 text-[11px] text-observatory-muted">
+                                      Clears your horizon{" "}
+                                      {formatRange(
+                                        target.firstAboveHorizon,
+                                        target.lastAboveHorizon,
+                                      )}
+                                      {target.firstAboveMinimum &&
+                                        target.lastAboveMinimum &&
+                                        ` · above ${plan.minAltitude}° ${formatRange(
+                                          target.firstAboveMinimum,
+                                          target.lastAboveMinimum,
+                                        )}`}
+                                    </p>
+                                  )}
+                              </div>
+                            </details>
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -477,15 +491,15 @@ export default function PlannerView() {
                           {status === "observed" && (
                             <Link
                               href={`/journal?object=${encodeURIComponent(entry.object.id)}&date=${encodeURIComponent(entry.start.toISOString())}`}
-                              className="inline-flex min-h-11 items-center rounded-full border border-sky-500/50 px-3 text-xs font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300"
+                              className="inline-flex min-h-11 items-center rounded-full border border-observatory-gold/50 px-3 text-xs font-medium text-observatory-gold hover:bg-observatory-gold/10"
                             >
                               Log observation
                             </Link>
                           )}
 
                           <Link
-                            href={`/sky/3d?target=${encodeURIComponent(entry.object.id)}`}
-                            className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+                            href={`/sky?view=3d&target=${encodeURIComponent(entry.object.id)}`}
+                            className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
                           >
                             3D
                           </Link>
@@ -511,7 +525,7 @@ export default function PlannerView() {
                             onClick={() => moveEntry(index, -1)}
                             disabled={index === 0}
                             aria-label={`Move ${entry.object.name} earlier`}
-                            className="inline-flex min-h-11 w-11 items-center justify-center rounded-full border border-gray-300 text-xs text-gray-600 disabled:opacity-30 dark:border-gray-600 dark:text-gray-300"
+                            className="inline-flex min-h-11 w-11 items-center justify-center rounded-full border border-observatory-line text-xs text-observatory-muted disabled:opacity-30 dark:text-observatory-text"
                           >
                             ↑
                           </button>
@@ -521,7 +535,7 @@ export default function PlannerView() {
                             onClick={() => moveEntry(index, 1)}
                             disabled={index === orderedEntries.length - 1}
                             aria-label={`Move ${entry.object.name} later`}
-                            className="inline-flex min-h-11 w-11 items-center justify-center rounded-full border border-gray-300 text-xs text-gray-600 disabled:opacity-30 dark:border-gray-600 dark:text-gray-300"
+                            className="inline-flex min-h-11 w-11 items-center justify-center rounded-full border border-observatory-line text-xs text-observatory-muted disabled:opacity-30 dark:text-observatory-text"
                           >
                             ↓
                           </button>
@@ -536,21 +550,30 @@ export default function PlannerView() {
         </>
       )}
 
-      <footer className="space-y-1 border-t pt-4 text-xs text-gray-500 dark:text-gray-400">
-        <p>
-          The plan is a scheduling layer over the same assessment model used on
-          the sky dashboard; scores are comparative, not probabilities. Times
-          come from a ten-minute sweep and are approximate to that step.
-        </p>
-        <p>
-          Weather uses the hourly Open-Meteo forecast when it covers the
-          session; otherwise current conditions are held constant. Bortle class
-          is held constant for the whole session.
-        </p>
-        <p>
-          Marking a target observed or skipped only affects this page; it is not
-          yet saved to an observation journal.
-        </p>
+      <footer className="border-t border-observatory-line pt-3 text-xs text-observatory-muted">
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 hover:text-observatory-text [&::-webkit-details-marker]:hidden">
+            How this plan is built
+                                <DisclosureChevron />
+          </summary>
+          <div className="space-y-1 pb-1">
+            <p>
+              The plan is a scheduling layer over the same assessment model used
+              on the sky dashboard; scores are comparative, not probabilities.
+              Times come from a ten-minute sweep and are approximate to that
+              step.
+            </p>
+            <p>
+              Weather uses the hourly Open-Meteo forecast when it covers the
+              session; otherwise current conditions are held constant. Bortle
+              class is held constant for the whole session.
+            </p>
+            <p>
+              Marking a target observed or skipped only affects this page; it is
+              not yet saved to an observation journal.
+            </p>
+          </div>
+        </details>
       </footer>
     </div>
   );

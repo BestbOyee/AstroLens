@@ -42,6 +42,38 @@ export function useUrlSearch(): string {
 }
 
 /**
+ * The fragment, without the leading `#`. Hash navigation fires `hashchange`
+ * rather than `popstate`, so this store listens to both. Settings uses it to
+ * open the section a `#location`-style link points at.
+ */
+
+function subscribeHash(listener: Listener): () => void {
+  window.addEventListener("hashchange", listener);
+  window.addEventListener("popstate", listener);
+
+  return () => {
+    window.removeEventListener("hashchange", listener);
+    window.removeEventListener("popstate", listener);
+  };
+}
+
+function getHashSnapshot(): string {
+  return window.location.hash.replace(/^#/, "");
+}
+
+function getHashServerSnapshot(): string {
+  return "";
+}
+
+export function useUrlHash(): string {
+  return useSyncExternalStore(
+    subscribeHash,
+    getHashSnapshot,
+    getHashServerSnapshot,
+  );
+}
+
+/**
  * Merge the given keys into the current URL without a navigation. `null`
  * removes a key. Notifies subscribers so the store re-reads immediately.
  */

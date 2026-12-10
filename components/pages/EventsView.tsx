@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 
@@ -43,11 +45,11 @@ const RATING_LABELS: Record<EventRating, string> = {
 const RATING_STYLES: Record<EventRating, string> = {
   excellent:
     "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  good: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  good: "border-observatory-gold/40 bg-observatory-gold/10 text-observatory-gold",
   fair: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   poor: "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-300",
   "not-visible":
-    "border-gray-400/40 bg-gray-500/10 text-gray-600 dark:text-gray-400",
+    "border-observatory-line/60 bg-observatory-800 text-observatory-muted dark:text-observatory-muted",
 };
 
 function matchesFilter(event: AstronomyEvent, filter: Filter): boolean {
@@ -86,10 +88,10 @@ function monthKey(date: Date): string {
 
 function EventCard({ event }: { event: AstronomyEvent }) {
   return (
-    <li className="rounded-xl border border-gray-300 bg-white/40 p-3 sm:p-4 dark:border-gray-700 dark:bg-gray-900/30">
+    <li className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
             {KIND_LABELS[event.kind]} · {formatDate(event.time)} ·{" "}
             {formatTime(event.time)}
           </p>
@@ -103,11 +105,11 @@ function EventCard({ event }: { event: AstronomyEvent }) {
         </span>
       </div>
 
-      <p className="mt-1 text-sm leading-5 text-gray-600 dark:text-gray-300">
+      <p className="mt-1 text-sm leading-5 text-observatory-muted">
         {event.description}
       </p>
 
-      <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">
+      <p className="mt-1 text-xs leading-5 text-observatory-muted">
         {event.visibility.summary}
       </p>
 
@@ -115,7 +117,7 @@ function EventCard({ event }: { event: AstronomyEvent }) {
         {event.facts.map((fact) => (
           <li
             key={fact}
-            className="rounded-full border border-gray-300 px-2 py-0.5 text-[10px] text-gray-600 dark:border-gray-600 dark:text-gray-300"
+            className="rounded-full border border-observatory-line px-2 py-0.5 text-[10px] text-observatory-muted"
           >
             {fact}
           </li>
@@ -132,8 +134,8 @@ function EventCard({ event }: { event: AstronomyEvent }) {
       <div className="mt-2 flex flex-wrap gap-2">
         {event.skyTargetId && (
           <Link
-            href={`/sky/3d?target=${encodeURIComponent(event.skyTargetId)}`}
-            className="inline-flex min-h-11 items-center rounded-full border border-sky-500/50 px-3 text-xs font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300"
+            href={`/sky?view=3d&target=${encodeURIComponent(event.skyTargetId)}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-observatory-gold/50 px-3 text-xs font-medium text-observatory-gold hover:bg-observatory-gold/10"
           >
             Open in 3D sky
           </Link>
@@ -141,7 +143,7 @@ function EventCard({ event }: { event: AstronomyEvent }) {
 
         <Link
           href="/plan"
-          className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
         >
           Plan a session
         </Link>
@@ -223,16 +225,16 @@ export default function EventsView() {
       </p>
 
       {nextEvent && (
-        <section className="rounded-xl border border-sky-500/40 bg-sky-500/5 p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-600 dark:text-sky-300">
+        <section className="rounded-xl border border-observatory-gold/40 bg-observatory-gold/5 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-gold">
             Next up
           </p>
           <p className="mt-1 text-lg font-semibold">{nextEvent.title}</p>
-          <p className="text-sm text-gray-600 dark:text-gray-300">
+          <p className="text-sm text-observatory-muted">
             {formatDate(nextEvent.time)} · {formatTime(nextEvent.time)} ·{" "}
             {RATING_LABELS[nextEvent.visibility.rating]}
           </p>
-          <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">
+          <p className="mt-1 text-xs leading-5 text-observatory-muted">
             {nextEvent.visibility.summary}
           </p>
         </section>
@@ -272,8 +274,8 @@ export default function EventsView() {
             aria-pressed={filter === option.id}
             className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
               filter === option.id
-                ? "border-sky-500/60 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+                ? "border-observatory-gold/50 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
             }`}
           >
             {option.label}
@@ -282,11 +284,11 @@ export default function EventsView() {
       </div>
 
       {events.length === 0 ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
           Computing the event calendar for your location...
         </p>
       ) : visible.length === 0 ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
           No events of this kind in the selected range.
         </p>
       ) : (
@@ -304,9 +306,10 @@ export default function EventsView() {
         </div>
       )}
 
-      <details className="border-t border-observatory-line pt-3 text-xs text-observatory-muted">
-        <summary className="min-h-11 cursor-pointer content-center">
+      <details className="border-t border-observatory-line pt-3 text-xs text-observatory-muted group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
           How ratings work
+          <DisclosureChevron />
         </summary>
         <div className="space-y-1.5 pt-1">
           <p>

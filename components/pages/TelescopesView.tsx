@@ -68,22 +68,22 @@ export default function TelescopesView() {
   function renderTelescopeDetails(telescope: Telescope) {
     return (
       <div className="mt-5 grid grid-cols-2 gap-4">
-        <div className="rounded-lg bg-slate-800 p-4">
-          <p className="text-sm text-slate-400">Aperture</p>
+        <div className="rounded-lg bg-observatory-800 p-4">
+          <p className="text-sm text-observatory-muted">Aperture</p>
           <p className="mt-1 text-xl font-semibold">
             {telescope.apertureMm} mm
           </p>
         </div>
 
-        <div className="rounded-lg bg-slate-800 p-4">
-          <p className="text-sm text-slate-400">Focal length</p>
+        <div className="rounded-lg bg-observatory-800 p-4">
+          <p className="text-sm text-observatory-muted">Focal length</p>
           <p className="mt-1 text-xl font-semibold">
             {formatNumber(telescope.focalLengthMm)} mm
           </p>
         </div>
 
-        <div className="rounded-lg bg-slate-800 p-4">
-          <p className="text-sm text-slate-400">Focal ratio</p>
+        <div className="rounded-lg bg-observatory-800 p-4">
+          <p className="text-sm text-observatory-muted">Focal ratio</p>
           <p className="mt-1 text-xl font-semibold">
             f/{(
               telescope.focalLengthMm / telescope.apertureMm
@@ -91,8 +91,8 @@ export default function TelescopesView() {
           </p>
         </div>
 
-        <div className="rounded-lg bg-slate-800 p-4">
-          <p className="text-sm text-slate-400">Mount</p>
+        <div className="rounded-lg bg-observatory-800 p-4">
+          <p className="text-sm text-observatory-muted">Mount</p>
           <p className="mt-1 text-lg font-semibold">{telescope.mount}</p>
         </div>
       </div>
@@ -103,8 +103,8 @@ export default function TelescopesView() {
     <div className="space-y-6">
       <div className="space-y-6">
         <header>
-          <h2 className="text-xl font-semibold">Telescope catalog</h2>
-          <p className="mt-1 text-xs text-slate-400">
+          <h2 className="text-lg font-semibold">Telescope catalog</h2>
+          <p className="mt-1 text-xs text-observatory-muted">
             Published specifications only. Field of view is an estimate from
             the eyepiece&apos;s apparent field.
           </p>
@@ -113,7 +113,7 @@ export default function TelescopesView() {
         <section>
           <label
             htmlFor="telescope-search"
-            className="mb-2 block text-sm font-medium text-slate-300"
+            className="mb-2 block text-sm font-medium text-observatory-text"
           >
             Search telescopes
           </label>
@@ -122,7 +122,7 @@ export default function TelescopesView() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name, type, or target..."
-            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-white outline-none focus:border-sky-400"
+            className="w-full rounded-xl border border-observatory-line bg-observatory-900 px-4 py-3 text-observatory-text outline-none focus:border-observatory-accent"
           />
         </section>
 
@@ -134,24 +134,24 @@ export default function TelescopesView() {
                 key={telescope.id}
                 className={`flex flex-col rounded-xl border p-5 ${
                   selectedId === telescope.id
-                    ? "border-sky-400 bg-slate-900"
-                    : "border-slate-800 bg-slate-900/50"
+                    ? "border-observatory-accent bg-observatory-900"
+                    : "border-observatory-line bg-observatory-900"
                 }`}
               >
-                <p className="text-xs font-semibold uppercase tracking-wide text-sky-400">
+                <p className="text-xs font-semibold uppercase tracking-wide text-observatory-accent">
                   {telescope.type}
                 </p>
                 <h3 className="mt-2 text-lg font-semibold">
                   {telescope.name}
                 </h3>
-                <p className="mt-3 flex-1 text-sm leading-6 text-slate-300">
+                <p className="mt-3 flex-1 text-sm leading-6 text-observatory-text">
                   {telescope.description}
                 </p>
 
-                <p className="mt-4 text-sm text-slate-400">
+                <p className="mt-4 text-sm text-observatory-muted">
                   Aperture: {telescope.apertureMm} mm
                 </p>
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-observatory-muted">
                   Focal length: {telescope.focalLengthMm} mm
                 </p>
 
@@ -168,7 +168,7 @@ export default function TelescopesView() {
                       if (fallback) setComparisonId(fallback.id);
                     }
                   }}
-                  className="mt-5 rounded-lg bg-sky-600 px-4 py-2 font-medium text-white transition hover:bg-sky-500"
+                  className="mt-5 rounded-lg bg-observatory-gold px-4 py-2 font-medium text-observatory-950 transition hover:bg-observatory-gold/90"
                 >
                   {selectedId === telescope.id ? "Selected" : "View details"}
                 </button>
@@ -177,26 +177,26 @@ export default function TelescopesView() {
           </div>
 
           {filteredTelescopes.length === 0 && (
-            <p className="rounded-xl border border-slate-800 p-6 text-slate-300">
+            <p className="rounded-xl border border-observatory-line p-6 text-observatory-text">
               No telescopes match that search. Try a different name or target.
             </p>
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-          <p className="text-sm font-semibold uppercase tracking-wide text-sky-400">
+        <section className="rounded-2xl border border-observatory-line bg-observatory-900 p-6">
+          <p className="text-sm font-semibold uppercase tracking-wide text-observatory-accent">
             Selected equipment
           </p>
           <h2 className="mt-2 text-2xl font-bold">{selected.name}</h2>
-          <p className="mt-2 text-slate-300">{selected.description}</p>
+          <p className="mt-2 text-observatory-text">{selected.description}</p>
 
           {renderTelescopeDetails(selected)}
 
-          <div className="mt-5 rounded-lg border border-slate-700 bg-slate-950/50 p-4">
-            <p className="text-sm font-medium text-slate-300">
+          <div className="mt-5 rounded-lg border border-observatory-line bg-observatory-900 p-4">
+            <p className="text-sm font-medium text-observatory-text">
               With the {activeEyepiece?.name ?? "selected"} eyepiece
             </p>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-observatory-muted">
               {selectedMagnification !== null && selectedTrueField !== null
                 ? `${selectedMagnification.toFixed(0)}× magnification · ${selectedTrueField.toFixed(2)}° estimated true field`
                 : "Select an eyepiece on the Sky page."}
@@ -205,7 +205,7 @@ export default function TelescopesView() {
               type="button"
               onClick={() => setTelescopeId(selected.id)}
               disabled={telescopeId === selected.id}
-              className="mt-3 min-h-11 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-500 disabled:cursor-default disabled:bg-slate-700 disabled:text-slate-300"
+              className="mt-3 min-h-11 rounded-lg bg-observatory-gold px-4 py-2 text-sm font-medium text-observatory-950 transition hover:bg-observatory-gold/90 disabled:cursor-default disabled:bg-observatory-800 disabled:text-observatory-text"
             >
               {telescopeId === selected.id
                 ? "Selected for recommendations"
@@ -213,21 +213,21 @@ export default function TelescopesView() {
             </button>{" "}
             <Link
               href="/sky"
-              className="ml-2 inline-flex min-h-11 items-center text-sm font-medium text-sky-300 underline underline-offset-2 hover:text-sky-200"
+              className="ml-2 inline-flex min-h-11 items-center text-sm font-medium text-observatory-gold underline underline-offset-2 hover:text-observatory-gold"
             >
               View ranked targets
             </Link>
           </div>
 
           <div className="mt-5">
-            <p className="mb-2 text-sm font-medium text-slate-300">
+            <p className="mb-2 text-sm font-medium text-observatory-text">
               Well-suited targets
             </p>
             <div className="flex flex-wrap gap-2">
               {selected.strengths.map((strength) => (
                 <span
                   key={strength}
-                  className="rounded-full border border-slate-700 px-3 py-1 text-sm text-slate-200"
+                  className="rounded-full border border-observatory-line px-3 py-1 text-sm text-observatory-text"
                 >
                   {strength}
                 </span>
@@ -236,15 +236,15 @@ export default function TelescopesView() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-800 p-6">
-          <h2 className="text-xl font-semibold">Compare telescopes</h2>
-          <p className="mt-2 text-sm text-slate-400">
+        <section className="rounded-2xl border border-observatory-line p-6">
+          <h2 className="text-lg font-semibold">Compare telescopes</h2>
+          <p className="mt-2 text-sm text-observatory-muted">
             Compare the selected telescope with another catalog entry.
           </p>
 
           <label
             htmlFor="comparison-telescope"
-            className="mt-5 block text-sm font-medium text-slate-300"
+            className="mt-5 block text-sm font-medium text-observatory-text"
           >
             Compare against
           </label>
@@ -252,7 +252,7 @@ export default function TelescopesView() {
             id="comparison-telescope"
             value={comparisonId}
             onChange={(event) => setComparisonId(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-white sm:max-w-md"
+            className="mt-2 w-full rounded-lg border border-observatory-line bg-observatory-900 px-3 py-3 text-observatory-text sm:max-w-md"
           >
             {telescopes
               .filter((telescope) => telescope.id !== selectedId)
@@ -266,7 +266,7 @@ export default function TelescopesView() {
           <div className="mt-5 overflow-x-auto">
             <table className="w-full min-w-[420px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-700 text-slate-400">
+                <tr className="border-b border-observatory-line text-observatory-muted">
                   <th className="py-3 pr-4">Specification</th>
                   <th className="py-3 pr-4">{selected.name}</th>
                   <th className="py-3">{comparison.name}</th>
@@ -300,8 +300,8 @@ export default function TelescopesView() {
                   ],
                   ["Mount", selected.mount, comparison.mount],
                 ].map(([label, first, second]) => (
-                  <tr key={label} className="border-b border-slate-800">
-                    <td className="py-3 pr-4 text-slate-400">{label}</td>
+                  <tr key={label} className="border-b border-observatory-line">
+                    <td className="py-3 pr-4 text-observatory-muted">{label}</td>
                     <td className="py-3 pr-4">{first}</td>
                     <td className="py-3">{second}</td>
                   </tr>
@@ -311,7 +311,7 @@ export default function TelescopesView() {
           </div>
         </section>
 
-        <p className="text-xs leading-5 text-slate-500">
+        <p className="text-xs leading-5 text-observatory-muted">
           This catalog uses representative telescope and eyepiece
           configurations for exploration, not verified listings for specific
           products. The estimated true field assumes a 52° apparent field for

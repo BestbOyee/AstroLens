@@ -124,19 +124,19 @@ export default function SketchPad({
         onPointerUp={endStroke}
         onPointerCancel={endStroke}
         onPointerLeave={endStroke}
-        className="w-full touch-none rounded-lg border border-gray-300 bg-white dark:border-gray-600"
+        className="w-full touch-none rounded-lg border border-observatory-line bg-observatory-950"
         aria-label="Sketch pad"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+        <p className="text-[11px] text-observatory-muted">
           Draw with a mouse, stylus, or finger. Sketches are saved with the
           observation as a compressed image.
         </p>
         <button
           type="button"
           onClick={clear}
-          className="inline-flex min-h-9 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          className="inline-flex min-h-9 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
         >
           Clear sketch
         </button>

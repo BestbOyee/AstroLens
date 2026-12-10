@@ -1,5 +1,7 @@
 "use client";
 
+import DisclosureChevron from "@/components/DisclosureChevron";
+
 import Link from "next/link";
 import { useState } from "react";
 
@@ -100,9 +102,10 @@ export default function DataPrivacy() {
         or uninstalling the browser removes it permanently.
       </p>
 
-      <details className="rounded-xl border border-observatory-line bg-observatory-900 p-3 text-xs text-observatory-muted">
-        <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-observatory-text">
+      <details className="rounded-xl border border-observatory-line bg-observatory-900 p-3 text-xs text-observatory-muted group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-observatory-text [&::-webkit-details-marker]:hidden">
           What leaves this device
+          <DisclosureChevron />
         </summary>
         <ul className="mt-2 space-y-1">
           <li>

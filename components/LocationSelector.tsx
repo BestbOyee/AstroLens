@@ -267,9 +267,9 @@ export default function LocationSelector({
   }
 
   const inputClass =
-    "mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-500";
+    "mt-1 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 py-2 text-sm text-white outline-none focus:border-observatory-gold/50";
 
-  const labelClass = "block text-sm font-medium text-slate-300";
+  const labelClass = "block text-sm font-medium text-observatory-text";
 
   return (
     <div className="space-y-6">
@@ -277,7 +277,7 @@ export default function LocationSelector({
         <h3 className="text-base font-semibold text-white">
           Observing Location
         </h3>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-observatory-muted">
           Enter coordinates, use your current location, or select a
           saved observing site.
         </p>
@@ -288,12 +288,12 @@ export default function LocationSelector({
           type="button"
           onClick={useMyLocation}
           disabled={geoLoading}
-          className="rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-lg bg-observatory-gold px-4 py-2.5 text-sm font-semibold text-observatory-950 transition hover:bg-observatory-gold/90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {geoLoading ? "Finding your location..." : "Use my location"}
         </button>
 
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-observatory-muted">
           Your browser will ask for permission. Location access generally
           requires HTTPS or localhost.
         </p>
@@ -330,13 +330,13 @@ export default function LocationSelector({
             {savedLocations.map((saved) => (
               <li
                 key={saved.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-200">
+                  <p className="truncate text-sm font-medium text-observatory-text">
                     {saved.name}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-observatory-muted">
                     {saved.latitude.toFixed(4)},{" "}
                     {saved.longitude.toFixed(4)}
                   </p>
@@ -346,7 +346,7 @@ export default function LocationSelector({
                   type="button"
                   onClick={() => deleteSavedLocation(saved.id)}
                   aria-label={`Delete ${saved.name}`}
-                  className="shrink-0 rounded-md px-2 py-1 text-sm text-slate-400 hover:bg-slate-800 hover:text-red-400"
+                  className="shrink-0 rounded-md px-2 py-1 text-sm text-observatory-muted hover:bg-observatory-800 hover:text-red-400"
                 >
                   Delete
                 </button>
@@ -357,7 +357,7 @@ export default function LocationSelector({
       </div>
 
       <div>
-        <h4 className="mb-3 text-sm font-semibold text-slate-200">
+        <h4 className="mb-3 text-sm font-semibold text-observatory-text">
           Coordinates
         </h4>
 
@@ -386,7 +386,7 @@ export default function LocationSelector({
               aria-invalid={draft?.field === "latitude" && draftIsInvalid}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-observatory-muted">
               −90 to 90
             </p>
           </div>
@@ -415,7 +415,7 @@ export default function LocationSelector({
               aria-invalid={draft?.field === "longitude" && draftIsInvalid}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-observatory-muted">
               −180 to 180
             </p>
           </div>
@@ -444,7 +444,7 @@ export default function LocationSelector({
               aria-invalid={draft?.field === "elevation" && draftIsInvalid}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-observatory-muted">
               Meters above sea level
             </p>
           </div>
@@ -458,12 +458,12 @@ export default function LocationSelector({
         )}
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-        <h4 className="text-sm font-semibold text-slate-200">
+      <div className="rounded-xl border border-observatory-line bg-observatory-900 p-4">
+        <h4 className="text-sm font-semibold text-observatory-text">
           Save this location
         </h4>
 
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-observatory-muted">
           Save the current coordinates so you can reuse this observing
           site later.
         </p>
@@ -482,12 +482,12 @@ export default function LocationSelector({
             placeholder="e.g. Home, Backyard, Dark-Sky Site"
             maxLength={60}
             aria-label="Observing location name"
-            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-sky-500"
+            className="min-w-0 flex-1 rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-sm text-observatory-text outline-none focus:border-observatory-gold/50"
           />
 
           <button
             type="submit"
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-sky-500 hover:bg-slate-800"
+            className="rounded-lg border border-observatory-line px-4 py-2 text-sm font-medium text-observatory-text transition hover:border-observatory-gold/50 hover:bg-observatory-800"
           >
             Save location
           </button>
