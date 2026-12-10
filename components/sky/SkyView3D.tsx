@@ -70,7 +70,12 @@ function SceneInvalidator({ previewTime }: { previewTime: Date }) {
  * A camera-at-the-centre sky dome. Drag looks around, pinch or scroll changes
  * the field of view, and nothing rotates on its own.
  */
-export default function SkyView3D() {
+export default function SkyView3D({
+  onOpenPlanet,
+}: {
+  /** Opens the planet sheet on the Sky route; the 3D card cannot own it. */
+  onOpenPlanet?: (id: string) => void;
+} = {}) {
   const { location, horizon } = useObservatory();
 
   const [fov, setFov] = useState(DEFAULT_FOV);
@@ -300,6 +305,54 @@ export default function SkyView3D() {
     }));
   };
 
+  // There is deliberately no onLostPointerCapture handler: a touch pointer
+  // starts with implicit capture on the canvas, and moving capture to this
+  // element at the drag threshold fires lostpointercapture. Treating that as
+  // a pointer-up ended every touch drag after its first move.
+  /** Arrow keys look around, +/− zoom, so the dome is usable without a mouse. */
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 10 : 3;
+
+    switch (event.key) {
+      case "ArrowLeft":
+        setView((current) => ({
+          ...current,
+          yaw: normalizeAzimuth(current.yaw - step),
+        }));
+        break;
+      case "ArrowRight":
+        setView((current) => ({
+          ...current,
+          yaw: normalizeAzimuth(current.yaw + step),
+        }));
+        break;
+      case "ArrowUp":
+        setView((current) => ({
+          ...current,
+          pitch: clampViewPitch(current.pitch + step),
+        }));
+        break;
+      case "ArrowDown":
+        setView((current) => ({
+          ...current,
+          pitch: clampViewPitch(current.pitch - step),
+        }));
+        break;
+      case "+":
+      case "=":
+        setFov((current) => clampFov(current - 5));
+        break;
+      case "-":
+      case "_":
+        setFov((current) => clampFov(current + 5));
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+  };
+
   const endPointer = (event: React.PointerEvent<HTMLDivElement>) => {
     pointersRef.current.delete(event.pointerId);
 
@@ -371,7 +424,8 @@ export default function SkyView3D() {
         onPointerMove={handlePointerMove}
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
-        onLostPointerCapture={endPointer}
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
       >
         <Canvas
           frameloop="demand"
@@ -525,13 +579,14 @@ export default function SkyView3D() {
                 >
                   Center
                 </button>
-                {selectedTarget.phaseFraction !== undefined && (
-                  <Link
-                    href="/planets"
+                {selectedTarget.phaseFraction !== undefined && onOpenPlanet && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlanet(selectedTarget.id)}
                     className="inline-flex min-h-11 items-center text-xs font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
                   >
                     Planetary view
-                  </Link>
+                  </button>
                 )}
                 {selectedObject && !selectedPlanetId && (
                   <Link
@@ -723,7 +778,7 @@ export default function SkyView3D() {
           <p>
             No measured horizon saved; the skyline is open.{" "}
             <Link
-              href="/recommendations"
+              href="/settings#horizon"
               className="font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
             >
               Measure your horizon

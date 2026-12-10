@@ -387,7 +387,7 @@ export function buildPlanetaryEquipmentAdvice(
       recommendedMinMagnification: recommendedMin,
       recommendedMaxMagnification: recommendedMax,
       summary:
-        "Choose a telescope and eyepiece in the observer profile to see framing and magnification advice.",
+        "Choose a telescope and eyepiece in Settings to see framing and magnification advice.",
       notes: [],
     };
   }

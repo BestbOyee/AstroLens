@@ -34,12 +34,20 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} min-h-full antialiased`}
+      className={`dark ${geistSans.variable} ${geistMono.variable} min-h-full antialiased`}
     >
       <body className="min-h-screen flex flex-col">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[70] focus:rounded-lg focus:bg-observatory-900 focus:px-3 focus:py-2 focus:text-sm focus:text-observatory-gold"
+        >
+          Skip to content
+        </a>
         <ObservatoryProvider>
           <AppNavigation />
-          {children}
+          <div id="main-content" tabIndex={-1}>
+            {children}
+          </div>
         </ObservatoryProvider>
       </body>
     </html>

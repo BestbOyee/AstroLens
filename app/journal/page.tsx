@@ -5,9 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
+import { astronomicalObjects } from "@/data/objects";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
 import { useObservationJournal } from "@/hooks/useObservationJournal";
+import { useSavedTargets } from "@/hooks/useSavedTargets";
 import {
   computeJournalStats,
   filterObservations,
@@ -82,6 +84,11 @@ function JournalContent() {
   const { location } = useObservatory();
   const { weather } = useCurrentWeather(location.latitude, location.longitude);
   const { observations, error, add, update, remove } = useObservationJournal();
+  const {
+    targets: savedTargets,
+    remove: removeSavedTarget,
+    clear: clearSavedTargets,
+  } = useSavedTargets();
 
   const [formState, setFormState] = useState<
     { mode: "new" } | { mode: "edit"; observation: Observation } | null
@@ -142,19 +149,14 @@ function JournalContent() {
   return (
     <main className="mx-auto w-full max-w-6xl space-y-5 px-3 py-5 sm:px-6 sm:py-8">
       <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-500">
-          AstroLens Observatory
-        </p>
-
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Observation Journal
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Journal
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-600 dark:text-gray-300 sm:text-base">
-              Record what you actually observed, with the equipment, conditions,
-              notes, and a sketch. Statistics come only from these records, never
-              from recommendations.
+            <p className="mt-0.5 text-xs text-observatory-muted">
+              {observations.length} observation
+              {observations.length === 1 ? "" : "s"} · stored in this browser
             </p>
           </div>
 
@@ -178,6 +180,61 @@ function JournalContent() {
           </div>
         </div>
       </header>
+
+      {savedTargets.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Saved objects</h2>
+            <button
+              type="button"
+              onClick={clearSavedTargets}
+              className="inline-flex min-h-9 items-center text-xs font-medium text-observatory-muted underline underline-offset-2 hover:text-observatory-text"
+            >
+              Clear all
+            </button>
+          </div>
+
+          <ul className="divide-y divide-observatory-line rounded-xl border border-observatory-line bg-observatory-900">
+            {savedTargets.map((target) => {
+              const object = astronomicalObjects.find(
+                (entry) => entry.id === target.id,
+              );
+
+              return (
+                <li
+                  key={target.id}
+                  className="flex min-h-14 items-center justify-between gap-2 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {object?.name ?? target.id}
+                    </p>
+                    <p className="text-[11px] text-observatory-muted">
+                      {object?.type ?? "unknown type"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Link
+                      href="/sky"
+                      className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-observatory-gold"
+                    >
+                      Sky
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => removeSavedTarget(target.id)}
+                      aria-label={`Remove ${object?.name ?? target.id} from saved objects`}
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center text-observatory-muted hover:text-observatory-text"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {error && (
         <p className="rounded-lg border border-amber-500/40 p-3 text-sm text-amber-800 dark:text-amber-300">

@@ -61,25 +61,17 @@ export default function SkyMap({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-800 bg-[#050914] text-slate-100">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 px-5 py-5 sm:px-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-sky-400">
-            AstroLens Observatory
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight">
-            Tonight&apos;s Sky
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            North-up sky chart · {stars.length} catalog stars above horizon
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 sm:px-4">
+        <p className="text-[11px] text-slate-400">
+          North-up · {stars.length} stars above horizon
+        </p>
 
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="flex flex-wrap gap-1.5 text-[11px]">
           <button
             type="button"
             onClick={() => setShowConstellations((v) => !v)}
             aria-pressed={showConstellations}
-            className={`rounded-full border px-3 py-2 ${
+            className={`min-h-9 rounded-full border px-2.5 ${
               showConstellations
                 ? "border-sky-700 bg-sky-950 text-sky-200"
                 : "border-slate-700 text-slate-400"
@@ -91,7 +83,7 @@ export default function SkyMap({
             type="button"
             onClick={() => setShowStarNames((v) => !v)}
             aria-pressed={showStarNames}
-            className={`rounded-full border px-3 py-2 ${
+            className={`min-h-9 rounded-full border px-2.5 ${
               showStarNames
                 ? "border-sky-700 bg-sky-950 text-sky-200"
                 : "border-slate-700 text-slate-400"

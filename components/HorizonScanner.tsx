@@ -756,9 +756,33 @@ export default function HorizonScanner({
   }, [onScanComplete]);
 
   // Pay for the model download while the observer is still reading the
-  // instructions, not during the first capture.
+  // instructions, not during the first capture — but only once the scanner is
+  // actually on screen. Opening Settings should not download ~25 MB of WASM
+  // that most visits never use.
+  const rootRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
-    void preloadSegmentationModel();
+    const node = rootRef.current;
+    if (!node) return;
+
+    if (typeof IntersectionObserver === "undefined") {
+      void preloadSegmentationModel();
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+
+        observer.disconnect();
+        void preloadSegmentationModel();
+      },
+      { rootMargin: "200px" },
+    );
+
+    observer.observe(node);
+
+    return () => observer.disconnect();
   }, []);
 
   const stopCamera = useCallback(() => {
@@ -1513,7 +1537,10 @@ export default function HorizonScanner({
   };
 
   return (
-    <section className="space-y-4 rounded-xl border p-3 sm:space-y-5 sm:p-5">
+    <section
+      ref={rootRef}
+      className="space-y-4 rounded-xl border p-3 sm:space-y-5 sm:p-5"
+    >
       <div>
         <p className="text-xs font-medium uppercase tracking-widest text-blue-500 sm:text-sm">
           AstroLens · {rescanMode ? "targeted horizon rescan" : "24-sector horizon scan"}

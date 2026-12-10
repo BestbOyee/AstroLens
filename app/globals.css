@@ -1,9 +1,16 @@
 
 @import "tailwindcss";
 
+/*
+  AstroLens is used at night, so it ships one dark theme instead of following
+  the OS setting. The dark: utility variants are therefore always active.
+*/
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #080d19;
+  --foreground: #e7edf6;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -21,13 +28,6 @@
   --color-observatory-blocked: #cf9b9b;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 /* Consistent sizing across the application */
@@ -91,7 +91,8 @@ button {
 /* Mobile defaults */
 @media (max-width: 767px) {
   html {
-    scroll-padding-top: 1rem;
+    /* Clear the sticky mobile top bar when jumping to an anchor. */
+    scroll-padding-top: 3.5rem;
   }
 
   body {

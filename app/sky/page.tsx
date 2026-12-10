@@ -20,13 +20,16 @@ import {
 } from "@/lib/observingWindows";
 import { createHourlyWeatherProvider } from "@/lib/hourlyWeather";
 import SkyMap from "@/components/SkyMap";
+import Sky3DLoader from "@/components/Sky3DLoader";
+import PlanetPanel from "@/components/sky/PlanetPanel";
 import ConditionsPanel from "@/components/recommendations/ConditionsPanel";
 import {
   RecommendationCard,
   RecommendationRow,
 } from "@/components/recommendations/RecommendationCard";
-import TelescopeSelector from "@/components/recommendations/TelescopeSelector";
 import TimePreviewControl from "@/components/recommendations/TimePreviewControl";
+import { updateUrl, useUrlSearch } from "@/lib/urlState";
+import { PLANETS } from "@/lib/planetaryObservation";
 
 /** How far ahead the preview scrubber reaches, matching the planning sweep. */
 const PREVIEW_MAX_MINUTES = 360;
@@ -91,14 +94,13 @@ export default function SkyPage() {
   } = useObservatory();
   const [now, setNow] = useState<Date | null>(null);
   const [previewOffsetMinutes, setPreviewOffsetMinutes] = useState(0);
+  const skySearch = useUrlSearch();
+  const skyParams = useMemo(() => new URLSearchParams(skySearch), [skySearch]);
+  const viewMode: "2d" | "3d" =
+    skyParams.get("view") === "3d" ? "3d" : "2d";
+  const planetId = skyParams.get("planet");
 
-  const {
-    targets: savedTargets,
-    toggle: toggleSavedTarget,
-    remove: removeSavedTarget,
-    clear: clearSavedTargets,
-    isSaved,
-  } = useSavedTargets();
+  const { toggle: toggleSavedTarget, isSaved } = useSavedTargets();
 
   const saveControls = useMemo<SaveControls>(
     () => ({ isSaved, onToggle: toggleSavedTarget }),
@@ -252,151 +254,182 @@ export default function SkyPage() {
     [report],
   );
 
-  const savedRecommendations = useMemo(() => {
-    if (!report) return [];
-
-    return savedTargets
-      .map((target) =>
-        report.recommendations.find(
-          (recommendation) => recommendation.object.id === target.id,
-        ),
-      )
-      .filter(
-        (recommendation): recommendation is ObservingRecommendation =>
-          recommendation !== undefined,
-      );
-  }, [report, savedTargets]);
-
   const favorableCount =
     report?.recommendations.filter(
       (recommendation) => recommendation.visibilityStatus === "favorable",
     ).length ?? 0;
 
-  return (
-    <main className="mx-auto w-full max-w-6xl space-y-5 px-3 py-5 sm:px-6 sm:py-8">
-      <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-500">
-          AstroLens Observatory
-        </p>
+  /** View and planet selection stay in the URL so both are shareable. */
+  const changeView = (mode: "2d" | "3d") => {
+    updateUrl({ view: mode === "3d" ? "3d" : null });
+  };
 
-        <div className="flex flex-wrap items-start justify-between gap-3">
+  const openPlanet = (id: string) => {
+    updateUrl({ planet: id });
+  };
+
+  const closePlanet = () => {
+    updateUrl({ planet: null });
+  };
+
+  /**
+   * Switching to the dome from a planet needs both the URL and the mounted
+   * view to change: the dome reads `target` once when it mounts.
+   */
+  const openPlanetIn3D = (id: string) => {
+    updateUrl({ view: "3d", target: id, planet: null });
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-6xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Explore the Sky
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Sky
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-600 dark:text-gray-300 sm:text-base">
-              What is worth observing from your location right now, given your
-              horizon, sky brightness, weather, Moon, and equipment.
+            <p className="text-xs text-observatory-muted">
+              {now ? `${favorableCount} well placed` : "Calculating…"}
+              {" · "}Bortle {bortleClass}
+              {referenceTime && !referenceIsNow
+                ? ` · preview ${referenceTime.toLocaleTimeString(undefined, {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}`
+                : ""}
             </p>
           </div>
 
-          <Link
-            href="/sky/3d"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-sky-500/60 px-3 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950"
+          <div
+            role="group"
+            aria-label="Sky view"
+            className="flex rounded-lg border border-observatory-line bg-observatory-900 p-0.5"
           >
-            3D sky
-          </Link>
+            {(["2d", "3d"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => changeView(mode)}
+                aria-pressed={viewMode === mode}
+                className={`min-h-10 rounded-md px-3 text-xs font-medium ${
+                  viewMode === mode
+                    ? "bg-observatory-950 text-observatory-gold"
+                    : "text-observatory-muted hover:text-observatory-text"
+                }`}
+              >
+                {mode === "2d" ? "2D chart" : "3D dome"}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 pt-1 text-xs">
-          <span className="rounded-full border px-3 py-2">
-            Bortle {bortleClass}
-          </span>
-          <span className="rounded-full border px-3 py-2">
+        <div className="flex flex-wrap gap-1.5 text-[11px]">
+          <Link
+            href="/settings#location"
+            className="inline-flex min-h-9 items-center rounded-full border border-observatory-line px-2.5 text-observatory-muted hover:text-observatory-text"
+          >
             {location.latitude.toFixed(2)}°, {location.longitude.toFixed(2)}°
-          </span>
-          <span className="rounded-full border px-3 py-2">
-            {referenceTime
-              ? `${referenceIsNow ? "" : "Preview "}${referenceTime.toLocaleTimeString()}`
-              : "Calculating..."}
-          </span>
-          <span className="rounded-full border px-3 py-2">
+          </Link>
+          <Link
+            href="/settings#equipment"
+            className="inline-flex min-h-9 items-center rounded-full border border-observatory-line px-2.5 text-observatory-muted hover:text-observatory-text"
+          >
             {telescope
               ? `${telescope.name}${eyepiece ? ` · ${eyepiece.name}` : ""}`
               : "Naked eye"}
-          </span>
+          </Link>
+          <Link
+            href="/journal"
+            className="inline-flex min-h-9 items-center rounded-full border border-observatory-line px-2.5 text-observatory-muted hover:text-observatory-text"
+          >
+            Saved
+          </Link>
         </div>
       </header>
 
-      {report && (
-        <ConditionsPanel
-          conditions={report.conditions}
-          weather={referenceWeather}
-          weatherLoading={weatherLoading}
-          weatherIsForecast={referenceWeatherIsForecast}
-          bortleClass={bortleClass}
-        />
-      )}
-
-      {referenceTime && (
-        <TimePreviewControl
-          referenceTime={referenceTime}
-          offsetMinutes={previewOffsetMinutes}
-          maxMinutes={PREVIEW_MAX_MINUTES}
-          stepMinutes={PREVIEW_STEP_MINUTES}
-          onChange={setPreviewOffsetMinutes}
-          onReset={() => setPreviewOffsetMinutes(0)}
-        />
-      )}
-
-      <TelescopeSelector />
-
       {weatherError && (
-        <p className="rounded-lg border border-amber-500/40 p-3 text-sm text-amber-800 dark:text-amber-300">
-          Weather data is unavailable. Recommendations still use the
-          astronomical model, but they do not include cloud, humidity, or wind.
+        <p className="rounded-lg border border-amber-500/40 p-2.5 text-xs text-amber-300">
+          Weather unavailable — the astronomical model still runs.
         </p>
       )}
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold">
-              {referenceIsNow
-                ? "Your sky right now"
-                : `Your sky at ${referenceTime?.toLocaleTimeString(undefined, {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}`}
-            </h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Select a highlighted target for its altitude, azimuth, and score.
-            </p>
-          </div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {now ? `${favorableCount} favorably placed` : "Loading"}
-          </p>
-        </div>
+      {viewMode === "2d" ? (
+        <section className="space-y-2" aria-label="Sky chart">
+          {referenceTime ? (
+            <SkyMap
+              targets={skyMapTargets}
+              location={location}
+              date={referenceTime}
+            />
+          ) : (
+            <div className="flex h-80 items-center justify-center rounded-xl border border-observatory-line text-sm text-observatory-muted">
+              Calculating the current sky…
+            </div>
+          )}
 
-        {referenceTime ? (
-          <SkyMap
-            targets={skyMapTargets}
-            location={location}
-            date={referenceTime}
-          />
-        ) : (
-          <div className="rounded-xl border p-8 text-center text-sm text-gray-500">
-            Calculating the current sky...
-          </div>
-        )}
+          {referenceTime && (
+            <TimePreviewControl
+              referenceTime={referenceTime}
+              offsetMinutes={previewOffsetMinutes}
+              maxMinutes={PREVIEW_MAX_MINUTES}
+              stepMinutes={PREVIEW_STEP_MINUTES}
+              onChange={setPreviewOffsetMinutes}
+              onReset={() => setPreviewOffsetMinutes(0)}
+            />
+          )}
+        </section>
+      ) : (
+        <Sky3DLoader onOpenPlanet={openPlanet} />
+      )}
+
+      <section aria-label="Planets" className="space-y-2">
+        <h2 className="text-sm font-semibold">Planets</h2>
+        <div className="flex flex-wrap gap-1.5">
+          {PLANETS.map((planet) => (
+            <button
+              key={planet.id}
+              type="button"
+              onClick={() => openPlanet(planet.id)}
+              className="min-h-10 rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+            >
+              {planet.name}
+            </button>
+          ))}
+        </div>
       </section>
 
+      {report && (
+        <details className="rounded-xl border border-observatory-line bg-observatory-900/60 px-3">
+          <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 text-xs">
+            <span className="font-medium">Conditions</span>
+            <span className="text-observatory-muted">
+              {report.conditions.sun.label}
+              {referenceWeather
+                ? ` · ${referenceWeather.cloudCover.toFixed(0)}% cloud`
+                : ""}
+            </span>
+          </summary>
+          <div className="pb-2">
+            <ConditionsPanel
+              conditions={report.conditions}
+              weather={referenceWeather}
+              weatherLoading={weatherLoading}
+              weatherIsForecast={referenceWeatherIsForecast}
+              bortleClass={bortleClass}
+            />
+          </div>
+        </details>
+      )}
+
       <section className="space-y-3">
-        <div>
-          <h2 className="text-xl font-semibold">
-            {referenceIsNow
-              ? "Best targets right now"
-              : `Best targets at ${referenceTime?.toLocaleTimeString(undefined, {
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}`}
-          </h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Ranked by the combined suitability index. Expand a card to see the
-            separate geometric, sky, light-pollution, Moon, and equipment
-            factors.
-          </p>
-        </div>
+        <h2 className="text-lg font-semibold">
+          {referenceIsNow
+            ? "Best right now"
+            : `Best at ${referenceTime?.toLocaleTimeString(undefined, {
+                hour: "numeric",
+                minute: "2-digit",
+              })}`}
+        </h2>
 
         {!referenceTime ? (
           <p className="rounded-xl border p-5 text-sm text-gray-500">
@@ -425,39 +458,12 @@ export default function SkyPage() {
         )}
       </section>
 
-      {referenceTime && savedRecommendations.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold">Saved targets</h2>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Kept in this browser across sessions. Status and scores are
-                recomputed for the selected time.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={clearSavedTargets}
-              className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-3 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Clear all
-            </button>
-          </div>
-          <div className="rounded-xl border border-gray-300 bg-white/40 px-3 sm:px-4 dark:border-gray-700 dark:bg-gray-900/30">
-            {savedRecommendations.map((recommendation) => (
-              <RecommendationRow
-                key={recommendation.object.id}
-                recommendation={recommendation}
-                window={windows.get(recommendation.object.id)}
-                referenceTime={referenceTime}
-                referenceIsNow={referenceIsNow}
-                onRemove={() => removeSavedTarget(recommendation.object.id)}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      <details className="rounded-xl border border-observatory-line bg-observatory-900/60 px-3">
+        <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+          More targets, planning, and blocked objects
+        </summary>
 
+        <div className="space-y-4 pt-2">
       {referenceTime && laterPlan.length > 0 && (
         <RecommendationSection
           title="Coming up in the next six hours"
@@ -512,7 +518,7 @@ export default function SkyPage() {
           />
           <RecommendationSection
             title="Blocked or poorly positioned"
-            description="Not ordinary recommendations right now; useful for planning and understanding the limitation."
+            description="Not recommended now; useful for planning."
             recommendations={categories.blockedOrPoor}
             windows={windows}
             referenceTime={referenceTime}
@@ -521,8 +527,14 @@ export default function SkyPage() {
           />
         </div>
       )}
+        </div>
+      </details>
 
-      <footer className="space-y-1 border-t pt-4 text-xs text-gray-500 dark:text-gray-400">
+      <details className="border-t border-observatory-line pt-2 text-xs text-observatory-muted">
+        <summary className="min-h-11 cursor-pointer content-center">
+          Model notes
+        </summary>
+        <div className="space-y-1">
         <p>
           Scores are transparent heuristics for comparing targets, not
           probabilities of detection. Geometric blockage is a hard gate; weather,
@@ -561,7 +573,35 @@ export default function SkyPage() {
           Telescope and eyepiece profiles are representative examples, not
           verified product specifications.
         </p>
-      </footer>
+        </div>
+      </details>
+
+      {planetId && (
+        <>
+          <button
+            type="button"
+            aria-label="Close planet details"
+            onClick={closePlanet}
+            className="fixed inset-0 z-[55] cursor-default bg-black/60"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Planet details"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closePlanet();
+            }}
+            className="fixed inset-x-0 bottom-0 z-[60] max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-observatory-line bg-observatory-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[28rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border"
+          >
+            <PlanetPanel
+              planetId={planetId}
+              onSelectPlanet={openPlanet}
+              onOpenIn3D={openPlanetIn3D}
+              onClose={closePlanet}
+            />
+          </div>
+        </>
+      )}
     </main>
   );
 }

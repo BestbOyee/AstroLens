@@ -45,7 +45,11 @@ function Sky3DFallback() {
  * Mounts the Three.js bundle only after the browser has been confirmed to
  * support WebGL, keeping three and React Three Fiber out of other routes.
  */
-export default function Sky3DLoader() {
+export default function Sky3DLoader({
+  onOpenPlanet,
+}: {
+  onOpenPlanet?: (id: string) => void;
+} = {}) {
   const support = useSyncExternalStore(
     subscribeWebGLSupport,
     getWebGLSupport,
@@ -64,5 +68,5 @@ export default function Sky3DLoader() {
     return <Sky3DFallback />;
   }
 
-  return <SkyView3D />;
+  return <SkyView3D onOpenPlanet={onOpenPlanet} />;
 }
