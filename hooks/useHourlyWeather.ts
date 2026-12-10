@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { roundForWeather } from "@/lib/geoPrivacy";
 import {
   parseHourlyWeather,
   type HourlyWeatherSample,
@@ -51,8 +52,8 @@ export function useHourlyWeather(
 
       try {
         const params = new URLSearchParams({
-          latitude: String(latitude),
-          longitude: String(longitude),
+          latitude: String(roundForWeather(latitude)),
+          longitude: String(roundForWeather(longitude)),
           hourly:
             "temperature_2m,relative_humidity_2m,cloud_cover,wind_speed_10m,visibility",
           forecast_days: "2",

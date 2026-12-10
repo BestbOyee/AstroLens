@@ -3,6 +3,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -25,6 +26,15 @@ import { parseHorizonProfile } from "@/lib/horizonMeasurements";
 interface ObservatoryContextValue {
   location: ObserverLocation;
   setLocation: (location: ObserverLocation) => void;
+  /**
+   * False until the observer has actually chosen a location. The shipped
+   * default is New York, so an unconfirmed location must be presented as a
+   * placeholder rather than as the user's sky.
+   */
+  locationConfirmed: boolean;
+  confirmLocation: () => void;
+  /** True once stored settings have been read from this browser. */
+  settingsLoaded: boolean;
   horizon: HorizonProfile;
   setHorizon: (horizon: HorizonProfile) => void;
   bortleClass: number;
@@ -41,6 +51,7 @@ interface StoredObservatorySettings {
   bortleClass?: unknown;
   telescopeId?: unknown;
   eyepieceId?: unknown;
+  locationConfirmed?: unknown;
 }
 
 const STORAGE_KEY = "astrolens-observatory-settings";
@@ -141,7 +152,13 @@ export function ObservatoryProvider({
 
   const [eyepieceId, setEyepieceId] = useState(DEFAULT_EYEPIECE_ID);
 
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  const confirmLocation = useCallback(() => {
+    setLocationConfirmed(true);
+  }, []);
 
   // Load saved settings once when the provider mounts.
   useEffect(() => {
@@ -157,6 +174,7 @@ export function ObservatoryProvider({
           setBortleClass(loadBortleClass(parsed.bortleClass));
           setTelescopeId(loadTelescopeId(parsed.telescopeId));
           setEyepieceId(loadEyepieceId(parsed.eyepieceId));
+          setLocationConfirmed(parsed.locationConfirmed === true);
         }
       }
     } catch (error) {
@@ -181,6 +199,7 @@ export function ObservatoryProvider({
       bortleClass,
       telescopeId,
       eyepieceId,
+      locationConfirmed,
     };
 
     try {
@@ -200,6 +219,7 @@ export function ObservatoryProvider({
     bortleClass,
     telescopeId,
     eyepieceId,
+    locationConfirmed,
     settingsLoaded,
   ]);
 
@@ -208,6 +228,9 @@ export function ObservatoryProvider({
       value={{
         location,
         setLocation,
+        locationConfirmed,
+        confirmLocation,
+        settingsLoaded,
         horizon,
         setHorizon,
         bortleClass,

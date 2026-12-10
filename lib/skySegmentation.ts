@@ -1,5 +1,9 @@
 
 import { env, pipeline } from "@huggingface/transformers";
+import {
+  getSegmentationModelStatus,
+  setSegmentationModelStatus,
+} from "./segmentationStatus";
 
 const MODEL_ID = "Xenova/segformer-b2-finetuned-ade-512-512";
 const MAX_IMAGE_DIMENSION = 512;
@@ -22,47 +26,6 @@ type Segmenter = (
 let segmenterPromise: Promise<Segmenter> | null = null;
 let runtimeConfigured = false;
 
-/**
- * Observable state of the SegFormer download. The scanner renders it so the
- * observer can tell why the first analyses are slow and whether detection is
- * available at all.
- */
-export type SegmentationModelStatus =
-  | { state: "idle" }
-  | { state: "loading"; progressPercent: number | null }
-  | { state: "ready" }
-  | { state: "error"; message: string };
-
-const IDLE_STATUS: SegmentationModelStatus = { state: "idle" };
-
-let modelStatus: SegmentationModelStatus = IDLE_STATUS;
-const statusListeners = new Set<() => void>();
-
-function setModelStatus(next: SegmentationModelStatus): void {
-  modelStatus = next;
-  statusListeners.forEach((listener) => listener());
-}
-
-/** Returns the same object until the status changes, so it is safe as a
- * `useSyncExternalStore` snapshot. */
-export function getSegmentationModelStatus(): SegmentationModelStatus {
-  return modelStatus;
-}
-
-/** Server/hydration snapshot: nothing has been downloaded yet. */
-export function getSegmentationModelServerStatus(): SegmentationModelStatus {
-  return IDLE_STATUS;
-}
-
-export function subscribeToSegmentationModelStatus(
-  listener: () => void,
-): () => void {
-  statusListeners.add(listener);
-  return () => {
-    statusListeners.delete(listener);
-  };
-}
-
 type ModelProgressInfo = {
   status?: string;
   progress?: number;
@@ -70,7 +33,7 @@ type ModelProgressInfo = {
 
 function handleModelProgress(info: ModelProgressInfo): void {
   if (info.status === "ready") {
-    setModelStatus({ state: "ready" });
+    setSegmentationModelStatus({ state: "ready" });
     return;
   }
 
@@ -83,15 +46,15 @@ function handleModelProgress(info: ModelProgressInfo): void {
         ? Math.min(100, Math.max(0, Math.round(info.progress)))
         : null;
 
-    setModelStatus({ state: "loading", progressPercent: percent });
+    setSegmentationModelStatus({ state: "loading", progressPercent: percent });
     return;
   }
 
   if (info.status === "progress") return;
 
   if (info.status === "initiate" || info.status === "download") {
-    if (modelStatus.state !== "loading") {
-      setModelStatus({ state: "loading", progressPercent: null });
+    if (getSegmentationModelStatus().state !== "loading") {
+      setSegmentationModelStatus({ state: "loading", progressPercent: null });
     }
   }
 }
@@ -114,7 +77,7 @@ async function getSegmenter(): Promise<Segmenter> {
   configureRuntime();
 
   if (!segmenterPromise) {
-    setModelStatus({ state: "loading", progressPercent: null });
+    setSegmentationModelStatus({ state: "loading", progressPercent: null });
 
     segmenterPromise = pipeline("image-segmentation", MODEL_ID, {
       progress_callback: handleModelProgress,
@@ -124,14 +87,14 @@ async function getSegmenter(): Promise<Segmenter> {
   try {
     const segmenter = await segmenterPromise;
 
-    if (modelStatus.state !== "ready") {
-      setModelStatus({ state: "ready" });
+    if (getSegmentationModelStatus().state !== "ready") {
+      setSegmentationModelStatus({ state: "ready" });
     }
 
     return segmenter;
   } catch (error) {
     segmenterPromise = null;
-    setModelStatus({
+    setSegmentationModelStatus({
       state: "error",
       message:
         error instanceof Error

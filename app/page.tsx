@@ -5,6 +5,8 @@ import Link from "next/link";
 
 import { astronomicalObjects } from "@/data/objects";
 import { getEyepiece, getTelescope } from "@/data/telescopes";
+import SetupPrompt from "@/components/SetupPrompt";
+import TimeZoneNote from "@/components/TimeZoneNote";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
 import { useNow } from "@/hooks/useNow";
@@ -135,10 +137,14 @@ export default function Home() {
         </h1>
         <p className="mt-0.5 text-xs text-observatory-muted">
           {dateLabel}
-          {reference ? ` · ${formatTime(reference)}` : ""} ·{" "}
+          {reference ? ` · ${formatTime(reference)} your time` : ""} ·{" "}
           {location.latitude.toFixed(2)}°, {location.longitude.toFixed(2)}°
         </p>
       </header>
+
+      <SetupPrompt />
+
+      <TimeZoneNote />
 
       <div className="flex flex-wrap gap-1.5">
         {report ? (

@@ -25,11 +25,10 @@ import {
 import {
   getSegmentationModelServerStatus,
   getSegmentationModelStatus,
-  preloadSegmentationModel,
-  segmentSky,
   subscribeToSegmentationModelStatus,
   type SegmentationModelStatus,
-} from "@/lib/skySegmentation";
+} from "@/lib/segmentationStatus";
+import type { SkySegmentation } from "@/lib/skySegmentation";
 import {
   calibratedSkylineAltitude,
   cameraPitchFromDeviceOrientation,
@@ -44,6 +43,37 @@ import {
   type ScanSectorAssessment,
   type ScanSectorIssue,
 } from "@/lib/scanGuidance";
+
+/**
+ * `lib/skySegmentation` pulls in `@huggingface/transformers` and ONNX Runtime.
+ * It is imported lazily so those hundreds of KB stay out of the scanner's
+ * initial bundle and are only fetched once the scanner is actually on screen.
+ */
+let segmentationModulePromise: Promise<
+  typeof import("@/lib/skySegmentation")
+> | null = null;
+
+function loadSegmentationModule(): Promise<
+  typeof import("@/lib/skySegmentation")
+> {
+  segmentationModulePromise ??= import("@/lib/skySegmentation");
+  return segmentationModulePromise;
+}
+
+async function preloadDetectionModel(): Promise<void> {
+  try {
+    const runtime = await loadSegmentationModule();
+    await runtime.preloadSegmentationModel();
+  } catch {
+    // The status store already carries the failure; captures fall back to the
+    // heuristic detector and the next one retries the download.
+  }
+}
+
+async function segmentSkyImage(imageDataUrl: string): Promise<SkySegmentation> {
+  const runtime = await loadSegmentationModule();
+  return runtime.segmentSky(imageDataUrl);
+}
 
 export type ObstructionAnalysis = SkylineCandidate;
 
@@ -438,7 +468,7 @@ async function segmentationSkylineCandidate(
   imageDataUrl: string,
 ): Promise<SkylineCandidate | null> {
   try {
-    const result = await segmentSky(imageDataUrl);
+    const result = await segmentSkyImage(imageDataUrl);
     const points = result.boundaryProfile;
     const detectedColumnsPercent = Math.min(
       100,
@@ -668,7 +698,7 @@ function SegmentationModelIndicator({
           </p>
           <button
             type="button"
-            onClick={() => void preloadSegmentationModel()}
+            onClick={() => void preloadDetectionModel()}
             className="mt-2 min-h-9 rounded-lg border border-amber-400 bg-white/60 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900"
           >
             Retry download
@@ -766,7 +796,7 @@ export default function HorizonScanner({
     if (!node) return;
 
     if (typeof IntersectionObserver === "undefined") {
-      void preloadSegmentationModel();
+      void preloadDetectionModel();
       return;
     }
 
@@ -775,7 +805,7 @@ export default function HorizonScanner({
         if (!entries.some((entry) => entry.isIntersecting)) return;
 
         observer.disconnect();
-        void preloadSegmentationModel();
+        void preloadDetectionModel();
       },
       { rootMargin: "200px" },
     );
@@ -1542,8 +1572,11 @@ export default function HorizonScanner({
       className="space-y-4 rounded-xl border p-3 sm:space-y-5 sm:p-5"
     >
       <div>
-        <p className="text-xs font-medium uppercase tracking-widest text-blue-500 sm:text-sm">
+        <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-blue-500 sm:text-sm">
           AstroLens · {rescanMode ? "targeted horizon rescan" : "24-sector horizon scan"}
+          <span className="rounded-full border border-amber-500/50 px-2 py-0.5 text-[10px] font-semibold tracking-normal text-amber-600 dark:text-amber-300">
+            Beta
+          </span>
         </p>
         <h2 className="mt-1 text-xl font-semibold">
           {rescanMode ? "Rescan selected directions" : "Scan your surroundings"}
@@ -1554,6 +1587,10 @@ export default function HorizonScanner({
                 requiredCount === 1 ? "" : "s"
               } will be captured and reviewed. Every other stored measurement is kept unchanged.`
             : "Hold your phone vertically and rotate through a full 360 degrees. Each image is saved immediately and analyzed locally in the background, so you do not need to wait for the AI model between directions. Guidance prioritizes missing directions first, then failed, uncertain, or low-quality captures, and rebuilds a flagged direction when you pause in it."}
+        </p>
+        <p className="mt-2 text-xs text-amber-600 dark:text-amber-300">
+          Beta: detection accuracy has not been validated against labeled field
+          photos. Review every direction before saving.
         </p>
       </div>
 

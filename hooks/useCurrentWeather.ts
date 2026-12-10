@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { roundForWeather } from "@/lib/geoPrivacy";
+
 export interface CurrentWeather {
   time: string;
   temperatureC: number;
@@ -65,8 +67,10 @@ export function useCurrentWeather(
 
       try {
         const params = new URLSearchParams({
-          latitude: String(latitude),
-          longitude: String(longitude),
+          // Rounded before the request: the weather grid does not need more
+          // than about 1 km, and the exact site stays in this browser.
+          latitude: String(roundForWeather(latitude)),
+          longitude: String(roundForWeather(longitude)),
           current:
             "temperature_2m,relative_humidity_2m,cloud_cover,wind_speed_10m,weather_code,visibility",
           timezone: "auto",

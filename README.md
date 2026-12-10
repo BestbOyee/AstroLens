@@ -6,6 +6,8 @@ Everything — astronomy math, image segmentation, persistence — runs in the b
 
 ## Getting started
 
+Requires Node **20.9 or newer** (`engines` in `package.json`).
+
 ```bash
 npm install
 npm run dev
@@ -18,7 +20,7 @@ npm run dev        # Next.js dev server (Turbopack) on :3000
 npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
-npm run test:run   # Vitest, one pass (422 tests)
+npm run test:run   # Vitest, one pass (426 tests)
 npm test           # Vitest watch mode
 ```
 
@@ -34,7 +36,10 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 - **Satellite passes** (`/plan?tab=passes`): ISS, Tiangong, Hubble, NOAA 19, and Terra propagated from current TLEs with SGP4 for your location. Each pass shows rise/peak/set times, maximum elevation, duration, the rise-to-set compass path, peak range, and whether it is actually visible. A pass counts as visible only when the satellite is sunlit outside Earth's shadow and your sky is dark enough; the element-set epoch and age are shown, with a warning once a TLE is more than a week old. TLEs are cached for six hours and can be refreshed manually.
 - **Recommendation-to-3D handoff**: every visible recommendation links to `/sky?view=3d&target=<id>`; the dome starts aimed at that target, selects it, opens its details card, and draws a gold selection ring.
 - **3D sky dome** (`/sky?view=3d`): a lazy-loaded WebGL view in a right-handed East–Up–South frame, with drag-to-look, pinch/scroll zoom, tappable catalog objects and named stars with an in-dome details card, a keyboard-reachable object-and-star finder that centres the dome, optional bright-star and constellation names, and a ±12-hour time preview — no auto-rotation. A single-draw-call point field sizes stars by apparent magnitude; target symbols identify planets, moons, galaxies, nebulae, clusters, and the Sun, in muted green when clear of your measured horizon and muted red when blocked. Planets are drawn as phase-shaded discs whose relative size follows their apparent diameter, and the details card reports the illuminated fraction, angular size, and next opposition or elongation. The 30° altitude/azimuth grid and all camera/layer controls sit below the dome, and the measured skyline is a continuous silhouette whose top edge shows measured, interpolated, and wide-gap directions. The 143-star catalog covers bright IAU-named stars to V ≤ 3.0 plus four constellation-chain stars, so naked-eye patterns are visible without simulated stars.
-- **Settings** (`/settings`): location, Bortle class, telescope and eyepiece, horizon scan and review, manual horizon, saved observing sites, telescope catalog, and diagnostics.
+- **First run** (any route): a four-card intro that can be skipped in one tap, then a persistent "set your observing location" prompt until a real site is chosen. The shipped location is New York and is labelled as a placeholder, never as your sky. Settings → Data & privacy can replay the intro.
+- **Settings** (`/settings`): location, Bortle class, telescope and eyepiece, horizon scan and review, manual horizon, saved observing sites, telescope catalog, data controls, and diagnostics.
+- **Data & privacy** (`/settings#data`, `/privacy`): what stays in this browser, what is sent to Open-Meteo and the TLE mirror, export of every stored record, a local error log you can export for a bug report, and a one-step delete of all app data.
+- **Failure surfaces**: route and global error boundaries with a retry and a way back to the chart, a custom 404, an offline banner, and a required build check that every route still prerenders.
 - **24-sector horizon scan**: guided camera sweep with live compass, automatic capture, and background analysis; individual directions can be rescanned when the surroundings change.
 - **SegFormer sky segmentation** in the browser, fused with a colour heuristic; agreement raises confidence, and a failed detection is never treated as open sky.
 - **Camera calibration** for real altitudes: three daylight horizon references give a vertical FOV and pitch offset, so a detected skyline row becomes a physical angle with an uncertainty.
@@ -51,12 +56,14 @@ Camera, device orientation, and geolocation need **HTTPS or localhost**. `next.c
 | `/sky` | Sky chart with ranked recommendations; `?view=3d` switches to the dome, `?planet=<id>` opens the planet sheet |
 | `/plan` | Tabs: tonight's schedule, `?tab=events` calendar, `?tab=passes` satellite passes |
 | `/journal` | Observation history, statistics, saved objects, export |
-| `/settings` | Location, light pollution, equipment, horizon scanning and review, diagnostics |
+| `/settings` | Location, light pollution, equipment, horizon scanning and review, data controls, diagnostics |
+| `/privacy` | Data handling, known limitations, and browser requirements |
+| `/manifest.webmanifest`, `/robots.txt` | Install metadata and crawler rules (diagnostics are disallowed and `noindex`) |
 | `/objects/[id]` | Object detail (statically generated for every catalog entry) |
 | `/sky/3d`, `/planets`, `/events`, `/satellites`, `/recommendations`, `/telescopes` | Redirects to the consolidated routes; query strings on `/sky/3d` are preserved |
-| `/test-astronomy` | Fixed-scenario engine check with live recalculation (linked from Settings → Diagnostics) |
-| `/test-horizon` | Debug view of SegFormer masks and extracted boundaries on sample photos |
-| `/accuracy` | Scanner accuracy benchmark: annotate skylines and score the pipeline |
+| `/test-astronomy` | Fixed-scenario engine check with live recalculation (linked from Settings → Diagnostics, `noindex`) |
+| `/test-horizon` | Debug view of SegFormer masks and extracted boundaries on sample photos (`noindex`) |
+| `/accuracy` | Scanner accuracy benchmark: annotate skylines and score the pipeline (`noindex`) |
 
 ## Scanner accuracy
 
@@ -64,15 +71,28 @@ Feature work has outrun evidence about field accuracy, so `/accuracy` exists to 
 
 The dataset lives at `public/test-images/accuracy-dataset.json` and currently ships **unlabeled**: there is no accuracy figure yet. To contribute measurements, open `/accuracy`, click along each skyline, and use **Export dataset JSON** to commit the annotated manifest.
 
+## Beta status
+
+AstroLens is in **limited beta**. What that means in practice:
+
+- The horizon scanner is labelled **Beta** in the interface. Its detection accuracy has not been validated against labelled field photographs, so every scanned direction must be reviewed before it is saved. Geometric blockage is always treated as blocked, never as open sky.
+- Recommendation scores are comparative suitability indices, not probabilities.
+- Clock times are shown in your device's time zone. When the observatory is far from that zone, the interface says how far.
+- Weather, satellite elements, and the detection model are network dependencies; each degrades to a stated alternative when unavailable.
+- There is no account system and no cloud sync. Export before clearing browser data.
+
+`/privacy` carries the user-facing version of this list.
+
 ## How it is put together
 
 - **Next.js 16** App Router + Turbopack, **React 19**, TypeScript strict, **Tailwind CSS v4**.
 - `three` + React Three Fiber for the 3D view, dynamically imported only after a WebGL check so the 2D routes never ship the renderer.
 - `astronomy-engine` for real sky geometry, `satellite.js` (SGP4) for satellite passes with TLEs from a public CORS mirror, `@huggingface/transformers` for SegFormer segmentation (ONNX WASM through ORT's proxy worker, so inference stays off the UI thread), Open-Meteo for weather.
-- State is shared through `context/ObservatoryContext.tsx` and persisted to `localStorage`; horizon scans, calibration, settings, and journal records never leave the device.
+- State is shared through `context/ObservatoryContext.tsx` and persisted to `localStorage`; horizon scans, calibration, settings, and journal records never leave the device. There is no analytics and no remote error reporting: failures are logged locally (`lib/diagnostics.ts`) and exported by the user.
+- `npm run build` is part of CI together with `npx tsc --noEmit` and `npm run test:run`; see `.github/workflows/ci.yml`.
 
 `AGENTS.md` is the working guide for contributors and agents; `architecture.md` documents the design, formulas, thresholds, benchmarks, and known limitations in detail.
 
 ## Tests
 
-Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, the recommendation model and categories, Sun/Moon/weather/airmass calculations, surface brightness, equipment and field-of-view suitability, six-hour observing-window selection, hourly-forecast parsing and nearest-hour lookup, saved-list validation and toggling, session scheduling and block ordering, observation-journal validation, filtering, and statistics, event-calendar geometry and visibility, planetary phase/size/equipment advice, TLE parsing and SGP4 pass prediction, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, the shared sky scene, the 3D catalog-object layer, the measured-horizon silhouette, the relative time preview, the altitude/azimuth grid, bright-star and constellation label selection, bright-star catalog validation, 3D object/star search, star-target derivation, camera focus, the 3D coordinate transform, and an external reference suite that checks sidereal time, apparent solar position, and lunar phase against published Meeus values (422 tests). Recommendation UI, weather-failure behavior, mobile layout, and the 3D deep link are verified in headless Chrome; they have no DOM test environment.
+Vitest runs `lib/**/*.test.ts` in a Node environment — astronomy math, visibility scoring, the recommendation model and categories, Sun/Moon/weather/airmass calculations, surface brightness, equipment and field-of-view suitability, six-hour observing-window selection, hourly-forecast parsing and nearest-hour lookup, saved-list validation and toggling, session scheduling and block ordering, observation-journal validation, filtering, and statistics, event-calendar geometry and visibility, planetary phase/size/equipment advice, TLE parsing and SGP4 pass prediction, detection fusion, capture quality, calibration, scanning guidance, review rules, accuracy metrics, measurement provenance/rescans, the shared sky scene, the 3D catalog-object layer, the measured-horizon silhouette, the relative time preview, the altitude/azimuth grid, bright-star and constellation label selection, bright-star catalog validation, 3D object/star search, star-target derivation, camera focus, the 3D coordinate transform, and an external reference suite that checks sidereal time, apparent solar position, and lunar phase against published Meeus values (426 tests). Recommendation UI, weather-failure behavior, mobile layout, and the 3D deep link are verified in headless Chrome; they have no DOM test environment.

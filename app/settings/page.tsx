@@ -5,6 +5,7 @@ import Link from "next/link";
 import LocationSelector from "@/components/LocationSelector";
 import TelescopeSelector from "@/components/recommendations/TelescopeSelector";
 import TelescopesView from "@/components/pages/TelescopesView";
+import DataPrivacy from "@/components/settings/DataPrivacy";
 import HorizonSettings from "@/components/settings/HorizonSettings";
 import { useObservatory } from "@/context/ObservatoryContext";
 
@@ -12,6 +13,7 @@ const SECTIONS = [
   { id: "location", label: "Location" },
   { id: "equipment", label: "Equipment" },
   { id: "horizon", label: "Horizon" },
+  { id: "data", label: "Data & privacy" },
   { id: "diagnostics", label: "Diagnostics" },
 ];
 
@@ -19,6 +21,7 @@ export default function SettingsPage() {
   const {
     location,
     setLocation,
+    confirmLocation,
     bortleClass,
     setBortleClass,
     horizon,
@@ -95,7 +98,13 @@ export default function SettingsPage() {
         </p>
 
         <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
-          <LocationSelector location={location} onChange={setLocation} />
+          <LocationSelector
+            location={location}
+            onChange={(next) => {
+              setLocation(next);
+              confirmLocation();
+            }}
+          />
         </div>
       </section>
 
@@ -129,6 +138,13 @@ export default function SettingsPage() {
             : "No horizon saved: the model assumes open sky to 0°."}
         </p>
         <HorizonSettings />
+      </section>
+
+      <section id="data" className="mt-8 scroll-mt-20 space-y-3">
+        <h2 className="text-lg font-semibold">Data &amp; privacy</h2>
+        <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
+          <DataPrivacy />
+        </div>
       </section>
 
       <section id="diagnostics" className="mt-8 scroll-mt-20 space-y-2">

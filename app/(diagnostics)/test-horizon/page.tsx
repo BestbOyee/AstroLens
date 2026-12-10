@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { segmentSky, type SkySegmentation } from "../../lib/skySegmentation";
+import { segmentSky, type SkySegmentation } from "@/lib/skySegmentation";
 
 const TEST_IMAGES = [
   { name: "Trees and buildings", file: "trees-buildings.jpg" },

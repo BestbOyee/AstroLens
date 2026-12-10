@@ -28,6 +28,7 @@ import {
   RecommendationRow,
 } from "@/components/recommendations/RecommendationCard";
 import TimePreviewControl from "@/components/recommendations/TimePreviewControl";
+import TimeZoneNote from "@/components/TimeZoneNote";
 import { updateUrl, useUrlSearch } from "@/lib/urlState";
 import { PLANETS } from "@/lib/planetaryObservation";
 
@@ -346,6 +347,8 @@ export default function SkyPage() {
           </Link>
         </div>
       </header>
+
+      <TimeZoneNote />
 
       {weatherError && (
         <p className="rounded-lg border border-amber-500/40 p-2.5 text-xs text-amber-300">

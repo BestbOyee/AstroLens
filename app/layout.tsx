@@ -2,6 +2,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import AppNavigation from "@/components/AppNavigation";
+import DiagnosticsReporter from "@/components/DiagnosticsReporter";
+import OfflineNotice from "@/components/OfflineNotice";
+import Onboarding from "@/components/Onboarding";
 import { ObservatoryProvider } from "@/context/ObservatoryContext";
 import "./globals.css";
 
@@ -19,12 +22,24 @@ export const metadata: Metadata = {
   title: "AstroLens",
   description:
     "Discover what you can realistically observe in the night sky from your location.",
+  applicationName: "AstroLens",
+  formatDetection: { telephone: false },
+  openGraph: {
+    title: "AstroLens",
+    description:
+      "What you can realistically observe tonight, calculated for your location and measured horizon.",
+    type: "website",
+  },
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#080d19",
 };
 
 export default function RootLayout({
@@ -44,7 +59,10 @@ export default function RootLayout({
           Skip to content
         </a>
         <ObservatoryProvider>
+          <DiagnosticsReporter />
           <AppNavigation />
+          <Onboarding />
+          <OfflineNotice />
           <div id="main-content" tabIndex={-1}>
             {children}
           </div>

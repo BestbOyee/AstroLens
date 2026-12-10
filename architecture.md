@@ -15,7 +15,7 @@ It is not a planetarium and not an observing-log app. One evaluation pipeline tu
 
 The app is entirely client-side: there are no API routes, server actions, database, auth, or environment variables. Astronomy math, image segmentation (via a Hugging Face transformer model run in the browser), and persistence (`localStorage`) all happen in the browser.
 
-Three unlinked diagnostic pages (`/test-astronomy`, `/test-horizon`, `/accuracy`) validate the visibility engine, the segmentation model, and the scanner benchmark against fixed inputs and sample photos; `/settings` links to them under Diagnostics. The equipment browser now lives inside Settings rather than on its own route.
+Three unlinked diagnostic pages (`/test-astronomy`, `/test-horizon`, `/accuracy`) validate the visibility engine, the segmentation model, and the scanner benchmark against fixed inputs and sample photos; `/settings` links to them under Diagnostics. They live in the `app/(diagnostics)` route group, which exists only to attach a shared `noindex` metadata layout; `robots.txt` disallows them too. The equipment browser now lives inside Settings rather than on its own route.
 
 ---
 
@@ -23,7 +23,7 @@ Three unlinked diagnostic pages (`/test-astronomy`, `/test-horizon`, `/accuracy`
 
 | Concern | Choice |
 | --- | --- |
-| Framework | Next.js **16.4.0** (App Router, Turbopack) |
+| Framework | Next.js **16.5.1** (App Router, Turbopack; pinned — 16.4.0 had a critical advisory affecting Cache Components) |
 | UI | React **19.3.0**, TypeScript 5 (`strict`) |
 | Styling | Tailwind CSS **v4** via `@tailwindcss/turbopack` loader, `@import "tailwindcss"` in `app/globals.css` |
 | Astronomy math | `astronomy-engine` **2.1.19** |
@@ -62,7 +62,7 @@ Browser (all logic is here)
 Consequences that shape the code:
 
 - Camera, motion sensors, and geolocation generally require **HTTPS or localhost**; all UI copy says so.
-- First horizon scan is slow/offline-hostile because the SegFormer weights are fetched on demand; the scanner explicitly does capture and analysis on separate paths so the model download never blocks the 360° sweep.
+- First horizon scan is slow/offline-hostile because the SegFormer weights are fetched on demand; the scanner explicitly does capture and analysis on separate paths so the model download never blocks the 360° sweep. Neither the weights nor the model runtime download until the scanner is actually on screen, so opening Settings to change an eyepiece costs nothing.
 - Nothing is shared between users or devices; every setting is per-browser.
 
 ---
@@ -83,11 +83,25 @@ app/
                                 comparison, recommendation handoff (client)
   objects/[id]/page.tsx         Prerendered object detail page (404 for
                                 unknown ids)
-  test-astronomy/page.tsx       Debug: visibility engine for 5 bodies at NYC
-  test-horizon/page.tsx         Debug: SegFormer on 5 sample photos
+  error.tsx                     Route error boundary (nav stays visible)
+  global-error.tsx              Root-layout fallback with inline styles
+  not-found.tsx                 Custom 404 back into the four views
+  privacy/page.tsx              User-facing data and limitation notes
+  robots.ts / manifest.ts       Crawler rules and install metadata
+  (diagnostics)/
+    layout.tsx                  noindex metadata for the debug pages
+    test-astronomy/page.tsx      Debug: visibility engine for 5 bodies at NYC
+    test-horizon/page.tsx        Debug: SegFormer on 5 sample photos
+    accuracy/page.tsx            Scanner accuracy benchmark
 
 components/
   AppNavigation.tsx             Sticky desktop header + mobile bottom tab bar
+  Onboarding.tsx                Four-card first-run intro (skippable, once)
+  SetupPrompt.tsx               "Set your location" banner on / until confirmed
+  OfflineNotice.tsx             navigator.onLine banner under the nav
+  TimeZoneNote.tsx              Device-vs-site time zone warning
+  DiagnosticsReporter.tsx       window error/unhandledrejection capture
+  settings/DataPrivacy.tsx      Export/delete all data, error-log export
   HorizonScanner.tsx            24-sector guided camera scan + image analysis
                                 (the largest file in the repo)
   CameraCalibrationPanel.tsx    Guided horizon-reference camera calibration
@@ -173,7 +187,10 @@ lib/
   satellitePasses.ts            TLE parsing, SGP4 look angles, pass windows,
                                 Earth-shadow visibility
   observationJournal.ts         Record validation, filters, statistics
-  skySegmentation.ts            SegFormer sky mask + boundary extraction
+  skySegmentation.ts            SegFormer sky mask + boundary extraction (lazy)
+  segmentationStatus.ts         Model download state, no heavy imports
+  diagnostics.ts                Local-only error log + JSON export
+  urlState.ts                   URL query store (view/planet/tab)
   skylineDetection.ts           Detection outcomes + hybrid candidate fusion
   visibility.ts                 Single-body visibility score + reasons
                                 (legacy diagnostic, not the /sky ranking)
@@ -411,7 +428,8 @@ Physical horizon altitudes require `lib/cameraCalibration.ts`; the scanner never
 
 - Capturing pushes `{sector, frame, generation, conditions, calibration}` onto an in-memory queue and returns immediately; a single async worker drains it, so the sweep never waits for inference. The calibration snapshot is taken at capture time so a later recalibration cannot rewrite earlier results.
 - ONNX Runtime's WASM backend defaults to running model initialization and inference on the main thread, which froze the scanner for ~2.7 s per frame when SegFormer first loaded. `lib/skySegmentation.ts` therefore enables `env.backends.onnx.wasm.proxy` once, before the pipeline is created, so that work happens in ORT's proxy worker.   Measured on the 5-photo benchmark, the worst main-thread block fell from 2.9 s to ~0.25 s and a real 24-sector sweep captured all sectors in one pass instead of missing six; segmentation results were unchanged. If `Worker` is unavailable the setting is skipped and inference falls back to the main thread.
-- The download is observable: `lib/skySegmentation.ts` exposes `getSegmentationModelStatus`/`subscribeToSegmentationModelStatus` with the states `idle` → `loading` (aggregate `progress_total` percent across every model file) → `ready`, or `error` with the failure message. The scanner renders this above the preview via `useSyncExternalStore`, showing an indeterminate bar until the first byte count arrives, and calls `preloadSegmentationModel()` on mount so the download runs while the observer reads the instructions rather than during the first capture. A failed load is reported but never stops the sweep: the heuristic detector still runs, the sector keeps its result, and the next capture retries the download. The error state also offers an explicit **Retry download** button; a manual retry re-enables the proxy worker first, because the failure may have been the network rather than the worker, and otherwise the session would be stuck on the slower main-thread path.
+- The runtime is a separate, on-demand chunk: `@huggingface/transformers` plus ONNX Runtime is ~530 KB of JavaScript, and a static import from the scanner put it in the initial bundle of **every** route (the identical chunk set was downloaded by `/`, `/sky`, and `/settings`). `components/HorizonScanner.tsx` therefore imports `@/lib/skySegmentation` through `loadSegmentationModule()` — a module-scoped promise so the import happens once — and reads the download state from the dependency-free `lib/segmentationStatus.ts`. Measured in the production build: first-load route JavaScript fell from **1,413 KB to 883 KB**, and the 530 KB model chunk only arrives after the scanner scrolls into view.
+- The download is observable: `lib/segmentationStatus.ts` exposes `getSegmentationModelStatus`/`subscribeToSegmentationModelStatus` with the states `idle` → `loading` (aggregate `progress_total` percent across every model file) → `ready`, or `error` with the failure message. The scanner renders this above the preview via `useSyncExternalStore`, showing an indeterminate bar until the first byte count arrives, and preloads the model once an `IntersectionObserver` reports that the scanner is within 200 px of the viewport, so the download runs while the observer reads the instructions rather than during the first capture. A failed load is reported but never stops the sweep: the heuristic detector still runs, the sector keeps its result, and the next capture retries the download. The error state also offers an explicit **Retry download** button; a manual retry re-enables the proxy worker first, because the failure may have been the network rather than the worker, and otherwise the session would be stuck on the slower main-thread path.
 - A `scanGenerationRef` counter invalidates all queued/returned work on restart, cancel, or unmount; a worker result is only applied if the generation matches **and** the frame is still the sector's latest.
 - Both detectors run **in parallel** for every frame: SegFormer segmentation and the colour heuristic. Their candidates are fused by `lib/skylineDetection.ts` into one result with an explicit outcome.
 - **SegFormer candidate:** `lib/skySegmentation.ts` resizes the image to at most **512 px** on the long side (JPEG 0.85), lazily loads `pipeline("image-segmentation", "Xenova/segformer-b2-finetuned-ade-512-512")` once (retrying after a failed load by clearing the cached promise), finds the result labelled `"sky"`, thresholds the mask at >127, and records the first sky→foreground transition every second column. The candidate uses the **median** boundary position (rejecting branch, antenna, and stray-mask outliers), with confidence equal to the share of columns that produced a boundary. No boundary points plus ≥90% sky coverage is open sky; no points otherwise is uncertain.
@@ -470,7 +488,8 @@ Phase 5 could merge a scan into a profile, but a profile point was only `{azimut
 
 `context/ObservatoryContext.tsx` is the single source of truth shared by `/sky` and `/recommendations`:
 
-- Values: `location`, `horizon`, `bortleClass`, `telescopeId`, `eyepieceId` plus their setters.
+- Values: `location`, `horizon`, `bortleClass`, `telescopeId`, `eyepieceId`, `locationConfirmed`, plus setters, `confirmLocation()`, and `settingsLoaded`.
+- `locationConfirmed` distinguishes the shipped New York default from a site the observer chose. It is persisted in the same record and only set by user-driven changes (Settings → Location, the intro, or the home setup prompt), never by the hydration read.
 - Defaults: New York City `40.7128, −74.006, 10 m`, empty horizon, Bortle **6**, naked eye (`telescopeId: null`), 25 mm eyepiece.
 - Loads once on mount from `localStorage["astrolens-observatory-settings"]`, validating every field (coordinate ranges, horizon points through `parseHorizonProfile` — ranges, metadata, duplicate azimuths — integer Bortle 1–9, and known telescope/eyepiece ids) and falling back per-field to defaults. Saves after the initial load (guarded by `settingsLoaded`) on any change, catching quota/unavailable errors. Horizon provenance is part of the stored payload, so measurement method, time, quality, and uncertainty survive a reload; equipment selection is persisted with the same record.
 - `useObservatory()` throws if used outside the provider.
@@ -505,7 +524,7 @@ No route handlers, middleware, server actions, or data fetching on the server ex
 
 ## 10. Tests and benchmarks
 
-`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **39 files, 422 tests, all passing** (~1.6 s).
+`vitest.config.ts`: node environment, `@` alias, only `lib/**/*.test.ts`. Current state: **40 files, 426 tests, all passing** (~1.6 s).
 
 | File | Coverage |
 | --- | --- |
@@ -595,3 +614,46 @@ A hybrid 3D planetarium is planned. Phase 1 established the renderer and coordin
 - **HUD and layout:** the overlaid HUD is only a compact heading/compass/pitch/FOV readout. The layer and camera toolbar, drag hint, and time preview are in normal flow below the dome, so they cannot cover the sky or sit under the mobile navigation; the 2D/3D switch is in the Sky page header. Below the controls are observer coordinates, counts, the clear/blocked object legend, and the measured/interpolated/wide-gap silhouette legend. With no saved horizon, the page links to the horizon workflow.
 - **Testing:** `lib/skyCoordinates.test.ts` covers cardinal unit vectors, zenith, radius scaling, alt/az round trips, pitch clamping, compass labels, and camera screen handedness (east appears right of north; higher azimuth appears right of east). `lib/skyScene.test.ts` covers catalog validity, refracted positions, horizon filtering, constellation segments, target filtering, and invalid input. `lib/skyCatalogTargets.test.ts` covers math-horizon filtering, blocked-horizon marking, empty horizons, position parity, star-target ids/mapping, and star blocked state. `lib/skyHorizonSilhouette.test.ts` covers continuity, interpolation, wide-gap bounding, exact measured uncertainty, constant and empty profiles. `lib/skyTime.test.ts` covers offset clamping, date shifting without mutation, and relative labels. `lib/skyGrid.test.ts` covers grid counts, hemisphere bounds, altitude-circle placement, alternate steps, and invalid steps. `lib/starLabels.test.ts` covers the magnitude threshold, catalog order, and empty input. `lib/starCatalog.test.ts` checks the expanded set against IAU anchor positions/magnitudes, covers the non-IAU Navi entry, bounds brightness, and rejects coincident points. `lib/constellationLabels.test.ts` covers visible-star centroids, repeated-name deduplication, visibility minimums, and invalid settings. Browser checks cover WebGL context creation, the shader star field, star/segment/object counts, category symbols, green/red clear/blocked styling, silhouette rendering with a saved profile, time-preview updates and reset, layer toggling in the below-dome toolbar by mouse and touch, star-name and constellation-name toggling, target taps by mouse and touch, named-star finder results and star cards (V magnitude, no object-page link) at desktop and 320/390 px, named-star dome selection by mouse and touch, drag suppression from a star, blocked-star non-selection, the in-dome details card (opens without changing route, 44 px close target, correct full-details link, closes cleanly), drag-start-on-target suppression, drag heading changes, pitch, resets, control/nav collision at 390×844 and 320×568, mobile overflow, the no-WebGL fallback, and confirming the Three chunks are loaded only for the 3D view. Emulated-iPhone runs at 390×844 and 320×568 with 4×/6× CPU throttling exercised touch drag, two-finger pinch, reset taps, and scroll containment: targets are 44 px, no horizontal overflow, and no long tasks occurred during interaction after settling. Initial renderer load remains the dominant cost (roughly 4–8 s under 4–6× CPU throttling with SwiftShader). A physical iOS/Android GPU run is still outstanding.
 - Mobile-first sizing (`min-h-11`/`min-h-12` touch targets, `sm:`/`md:` breakpoints, safe-area insets) is a deliberate requirement, as the scanner only makes sense on a phone.
+
+---
+
+## 14. Release surfaces (Phase 7 — public beta)
+
+### 14.1 First run
+
+- `hooks/useOnboarding.ts` stores completion in `localStorage["astrolens-onboarding-v1"]` and exposes it through `useSyncExternalStore` with a `"done"` server snapshot, so no overlay renders during prerendering and hydration never disagrees. Skipping writes the same key as finishing, so the intro cannot nag.
+- `components/Onboarding.tsx` is a four-card modal (what the app does, why location matters, obstructions, and the fact that the index is comparative). It closes on Escape, uses `aria-modal`/`aria-labelledby`, and its location step calls geolocation directly so a new observer never has to find Settings first. Settings → Data & privacy can replay it with `reopenOnboarding()`.
+- The app still ships with New York as the default observatory. Because presenting that as "your sky" is the most misleading thing a first run can do, `components/SetupPrompt.tsx` renders on `/` until `locationConfirmed` is true, and both the prompt and the intro set the flag through `confirmLocation()`.
+- Manual coordinate entry uses text inputs (`inputMode="decimal"`) with a local draft committed on blur or Enter. A controlled `type="number"` field silently rejected the intermediate `-`, so west longitudes could not be typed; that regression is covered by the pattern in `LocationSelector`.
+
+### 14.2 Failure surfaces
+
+- `app/error.tsx` catches route render failures and keeps the root layout (navigation and observatory state) mounted. It offers `retry()` plus links to `/sky` and `/settings#data`, and records the failure.
+- `app/global-error.tsx` replaces the root layout with its own document and inline styles, because the failure may be in the font, provider, or navigation code above it.
+- `app/not-found.tsx` replaces the default 404 with routes back into the app. Next still returns a real 404 status.
+- `components/OfflineNotice.tsx` renders a one-line banner from `navigator.onLine` (server snapshot `true`, so nothing flashes). Local computation keeps working; weather and satellite passes wait for a connection.
+- Weather failure, TLE failure, denied geolocation, and an unavailable camera all keep their existing local fallbacks (see sections 6.7 and 7), verified by blocking the Open-Meteo and TLE hosts and by denying the geolocation permission.
+
+### 14.3 Local diagnostics and privacy
+
+- `lib/diagnostics.ts` keeps the last 20 uncaught errors in `localStorage["astrolens-diagnostics-v1"]`: timestamp, kind, message, a trimmed stack, the route path (query strings stripped), online state, user agent, and viewport. It records no coordinates, horizon data, journal text, or saved objects, and it never uploads anything.
+- `components/DiagnosticsReporter.tsx` captures `error` and `unhandledrejection`; route and global boundaries record their own failures. Settings → Data & privacy can count, export, and clear the log, and export every other `astrolens-*` key as one JSON file.
+- Deleting all data clears every key and reloads, because the observatory provider would otherwise re-persist its in-memory state.
+- `/privacy` is the user-facing statement of what stays on the device, what is sent (rounded coordinates to Open-Meteo, satellite ids to the TLE mirror, model files from the Hugging Face CDN), and what the app cannot promise (comparative scores, forecast weather, unvalidated scanner accuracy, device-local clock).
+- The observation journal keeps its own JSON export; there is no import.
+
+### 14.4 Deployment and discoverability
+
+- `app/manifest.ts` and `public/icon.svg` provide install metadata; the root layout sets `applicationName`, `formatDetection`, Open Graph basics, an icon, and `themeColor` `#080d19`.
+- Client pages cannot export `metadata`, so `/sky`, `/plan`, `/journal`, `/settings`, and the diagnostics group each have a small server `layout.tsx` carrying page titles. Diagnostics and Settings are `noindex`, and `app/robots.ts` disallows the three validation routes.
+- `.github/workflows/ci.yml` blocks on `npx tsc --noEmit`, `npm run test:run`, and `npm run build` (the build also prerenders every route, which catches client-only values), and runs ESLint as an advisory job until the four documented hydration-effect errors are paid down.
+- Next is pinned to **16.5.1**: 16.4.0 was flagged by `npm audit` for a critical advisory that included a Cache Components cache-poisoning issue, and this app enables `cacheComponents`.
+- `new Date()` read during a client render breaks prerendering under `cacheComponents` ("unstable value"); device-dependent values are read at module scope and exposed via `useSyncExternalStore` with a server snapshot.
+
+### 14.5 Measured state at the end of Phase 7
+
+- First-load JavaScript is **883 KB** across 18 scripts for `/`, `/sky`, and `/settings` (down from 1,413 KB); the 530 KB segmentation runtime is fetched only when the scanner scrolls into view.
+- At 390 px: `/` 148 words / 1.1 screens, `/sky` 362 / 3.4, `/plan` 679 / 4.0, `/journal` 181 / 1.7, `/settings` 942 / 6.6. At 320 px every route reports **0 px** horizontal overflow.
+- `tsc` is clean, 40 test files / 426 tests pass, `next build` prerenders every route, and `npm audit --omit=dev` reports 0 vulnerabilities.
+- Browser checks in this phase covered: onboarding once and skip persistence, setup prompt clearing on manual entry, negative latitude/longitude entry, error boundary and diagnostics capture, data export/delete, offline banner, scanner Beta label, per-route titles and robots, the planet sheet and object page agreeing on altitude/azimuth, a 60° obstruction taking "well placed" from 4 to 0, journal save + reload, and a real CDP touch drag on the dome (0° → 19°).
+- Still unverified: physical iOS/Android hardware, Safari/Firefox engines, and the deployed production URL (no deployment is configured in this repository).

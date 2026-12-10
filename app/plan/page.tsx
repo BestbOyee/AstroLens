@@ -5,6 +5,7 @@ import { updateUrl, useUrlSearch } from "@/lib/urlState";
 import EventsView from "@/components/pages/EventsView";
 import PlannerView from "@/components/pages/PlannerView";
 import SatellitesView from "@/components/pages/SatellitesView";
+import TimeZoneNote from "@/components/TimeZoneNote";
 
 type TabId = "tonight" | "events" | "passes";
 
@@ -38,6 +39,8 @@ export default function PlanPage() {
             location.
           </p>
         </div>
+
+        <TimeZoneNote />
 
         <div
           role="tablist"

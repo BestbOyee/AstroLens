@@ -30,6 +30,20 @@ export default function LocationSelector({
   const [geoError, setGeoError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [storageReady, setStorageReady] = useState(false);
+  // A controlled number input cannot hold intermediate text like "-" or
+  // "51.", and committing on every keystroke moves the caret, so a west
+  // longitude could never be typed cleanly. The focused field keeps its raw
+  // text and commits once, on blur or Enter.
+  const [draft, setDraft] = useState<{
+    field: "latitude" | "longitude" | "elevation";
+    value: string;
+  } | null>(null);
+
+  const DRAFT_RANGES: Record<"latitude" | "longitude" | "elevation", [number, number] | null> = {
+    latitude: [-90, 90],
+    longitude: [-180, 180],
+    elevation: null,
+  };
 
   // Load saved locations after mounting to avoid server-rendering issues.
   useEffect(() => {
@@ -84,6 +98,36 @@ export default function LocationSelector({
       );
     }
   }, [savedLocations, storageReady]);
+
+  function parseDraft(
+    field: "latitude" | "longitude" | "elevation",
+    raw: string
+  ): number | null {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return null;
+
+    const range = DRAFT_RANGES[field];
+    if (range && (parsed < range[0] || parsed > range[1])) return null;
+
+    return parsed;
+  }
+
+  function commitDraft(field: "latitude" | "longitude" | "elevation") {
+    if (draft && draft.field === field) {
+      const parsed = parseDraft(field, draft.value);
+      if (parsed !== null) updateLocation(field, parsed);
+    }
+
+    setDraft(null);
+  }
+
+  const draftIsInvalid = (() => {
+    if (!draft) return false;
+    return draft.value.trim() !== "" && parseDraft(draft.field, draft.value) === null;
+  })();
 
   function updateLocation(
     field: keyof ObserverLocation,
@@ -324,14 +368,22 @@ export default function LocationSelector({
             </label>
             <input
               id="latitude"
-              type="number"
-              step="any"
-              min="-90"
-              max="90"
-              value={location.latitude}
-              onChange={(event) =>
-                updateLocation("latitude", event.target.valueAsNumber)
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={
+                draft?.field === "latitude"
+                  ? draft.value
+                  : String(location.latitude)
               }
+              onChange={(event) =>
+                setDraft({ field: "latitude", value: event.target.value })
+              }
+              onBlur={() => commitDraft("latitude")}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              aria-invalid={draft?.field === "latitude" && draftIsInvalid}
               className={inputClass}
             />
             <p className="mt-1 text-xs text-slate-500">
@@ -345,14 +397,22 @@ export default function LocationSelector({
             </label>
             <input
               id="longitude"
-              type="number"
-              step="any"
-              min="-180"
-              max="180"
-              value={location.longitude}
-              onChange={(event) =>
-                updateLocation("longitude", event.target.valueAsNumber)
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={
+                draft?.field === "longitude"
+                  ? draft.value
+                  : String(location.longitude)
               }
+              onChange={(event) =>
+                setDraft({ field: "longitude", value: event.target.value })
+              }
+              onBlur={() => commitDraft("longitude")}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              aria-invalid={draft?.field === "longitude" && draftIsInvalid}
               className={inputClass}
             />
             <p className="mt-1 text-xs text-slate-500">
@@ -366,12 +426,22 @@ export default function LocationSelector({
             </label>
             <input
               id="elevation"
-              type="number"
-              step="any"
-              value={location.elevation}
-              onChange={(event) =>
-                updateLocation("elevation", event.target.valueAsNumber)
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={
+                draft?.field === "elevation"
+                  ? draft.value
+                  : String(location.elevation)
               }
+              onChange={(event) =>
+                setDraft({ field: "elevation", value: event.target.value })
+              }
+              onBlur={() => commitDraft("elevation")}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              aria-invalid={draft?.field === "elevation" && draftIsInvalid}
               className={inputClass}
             />
             <p className="mt-1 text-xs text-slate-500">
@@ -379,6 +449,13 @@ export default function LocationSelector({
             </p>
           </div>
         </div>
+
+        {draftIsInvalid && (
+          <p role="alert" className="mt-2 text-xs text-amber-300">
+            That is not a valid number for this field. Latitude must be −90 to
+            90, longitude −180 to 180.
+          </p>
+        )}
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
