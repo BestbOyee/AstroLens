@@ -7,7 +7,6 @@ import Link from "next/link";
 import { astronomicalObjects } from "@/data/objects";
 import { CONSTELLATIONS } from "@/data/stars";
 import { useObservatory } from "@/context/ObservatoryContext";
-import { buildStarTargets } from "@/lib/skyCatalogTargets";
 import { buildConstellationLabels } from "@/lib/constellationLabels";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import {
@@ -101,6 +100,7 @@ export default function SkyView3D({
   stars,
   constellationSegments,
   targets,
+  starTargets,
   horizonSilhouette,
   selectedTargetId,
   onSelectTarget,
@@ -110,6 +110,7 @@ export default function SkyView3D({
   stars: SkyStar[];
   constellationSegments: SkyConstellationSegment[];
   targets: SkyTarget[];
+  starTargets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
   selectedTargetId: string | null;
   onSelectTarget: (id: string | null) => void;
@@ -135,11 +136,6 @@ export default function SkyView3D({
   useEffect(() => {
     fovRef.current = fov;
   }, [fov]);
-
-  const starTargets = useMemo(
-    () => buildStarTargets({ stars, horizon }),
-    [stars, horizon],
-  );
 
   const selectableTargets = useMemo(
     () => [...targets, ...starTargets],

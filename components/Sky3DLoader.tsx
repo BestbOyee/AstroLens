@@ -57,6 +57,7 @@ export default function Sky3DLoader({
   stars,
   constellationSegments,
   targets,
+  starTargets,
   horizonSilhouette,
   selectedTargetId,
   onSelectTarget,
@@ -66,6 +67,8 @@ export default function Sky3DLoader({
   stars: SkyStar[];
   constellationSegments: SkyConstellationSegment[];
   targets: SkyTarget[];
+  /** Built from the shared scene by the route, so both views share one list. */
+  starTargets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
   selectedTargetId: string | null;
   onSelectTarget: (id: string | null) => void;
@@ -95,6 +98,7 @@ export default function Sky3DLoader({
       stars={stars}
       constellationSegments={constellationSegments}
       targets={targets}
+      starTargets={starTargets}
       horizonSilhouette={horizonSilhouette}
       selectedTargetId={selectedTargetId}
       onSelectTarget={onSelectTarget}

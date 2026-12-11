@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import { astronomicalObjects } from "@/data/objects";
+import { CATALOG_STARS } from "@/data/stars";
 import { getEyepiece, getTelescope } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
@@ -18,6 +19,8 @@ import {
 import { getCatalogPositions } from "@/lib/catalogPositions";
 import {
   buildCatalogTargets,
+  buildStarTargets,
+  starTargetId,
   STAR_TARGET_ID_PREFIX,
 } from "@/lib/skyCatalogTargets";
 import { buildSkyScene, type SkyScene } from "@/lib/skyScene";
@@ -31,6 +34,7 @@ import { createHourlyWeatherProvider } from "@/lib/hourlyWeather";
 import SkyMap from "@/components/SkyMap";
 import Sky3DLoader from "@/components/Sky3DLoader";
 import PlanetPanel from "@/components/sky/PlanetPanel";
+import SkyObjectFinder from "@/components/sky/SkyObjectFinder";
 import ConditionsPanel from "@/components/recommendations/ConditionsPanel";
 import {
   RecommendationCard,
@@ -279,6 +283,12 @@ export default function SkyPage() {
     });
   }, [referenceTime, location, catalogTargets]);
 
+  /** Named stars as selectable entries; the chart and the dome share this list. */
+  const starTargets = useMemo(
+    () => buildStarTargets({ stars: scene.stars, horizon }),
+    [scene.stars, horizon],
+  );
+
   /** The measured obstruction boundary, sampled once by the horizon engine. */
   const horizonSilhouette = useMemo(
     () => buildHorizonSilhouette(horizon),
@@ -302,6 +312,12 @@ export default function SkyPage() {
     };
   }, [scene, report]);
 
+  /** Everything either view can select, for the chart's name search. */
+  const finderTargets = useMemo(
+    () => [...chartScene.targets, ...starTargets],
+    [chartScene.targets, starTargets],
+  );
+
   /** Resolves a `?target=` link, including objects that have already set. */
   const targetPosition = useMemo(() => {
     if (!referenceTime || !targetParam) return undefined;
@@ -316,7 +332,15 @@ export default function SkyPage() {
   const targetIsVisible =
     !targetParam ||
     scene.targets.some((target) => target.id === targetParam) ||
-    targetParam.startsWith(STAR_TARGET_ID_PREFIX);
+    starTargets.some((target) => target.id === targetParam);
+
+  /** A named-star deep link whose star has set has no target entry to show. */
+  const missingTargetStar =
+    targetParam?.startsWith(STAR_TARGET_ID_PREFIX) && !targetIsVisible
+      ? CATALOG_STARS.find(
+          (star) => starTargetId(star.name) === targetParam,
+        )
+      : undefined;
 
   const favorableCount =
     report?.recommendations.filter(
@@ -444,6 +468,14 @@ export default function SkyPage() {
               </Link>
               .
             </>
+          ) : missingTargetStar ? (
+            <>
+              <span className="font-medium text-observatory-text">
+                {missingTargetStar.name}
+              </span>{" "}
+              is below the horizon at the preview time, so nothing is drawn
+              for it. Move the preview time to see it.
+            </>
           ) : (
             <>No catalog object matches “{targetParam}”.</>
           )}
@@ -455,14 +487,20 @@ export default function SkyPage() {
           {referenceTime ? (
             <SkyMap
               scene={chartScene}
+              starTargets={starTargets}
               horizonSilhouette={horizonSilhouette}
               selectedId={targetParam}
               onSelect={selectTarget}
+              onOpenIn3D={(id) => updateUrl({ view: "3d", target: id })}
+              onOpenPlanet={openPlanet}
             />
           ) : (
             <div className="flex h-80 items-center justify-center rounded-xl border border-observatory-line text-sm text-observatory-muted">
               Calculating the current sky…
             </div>
+          )}
+          {referenceTime && (
+            <SkyObjectFinder targets={finderTargets} onFocus={selectTarget} />
           )}
         </section>
       ) : referenceTime ? (
@@ -471,6 +509,7 @@ export default function SkyPage() {
           stars={scene.stars}
           constellationSegments={scene.constellationSegments}
           targets={scene.targets}
+          starTargets={starTargets}
           horizonSilhouette={horizonSilhouette}
           selectedTargetId={targetParam}
           onSelectTarget={selectTarget}

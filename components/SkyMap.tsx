@@ -1,25 +1,36 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 
-import type { SkyScene } from "@/lib/skyScene";
+import type { SkyScene, SkyTarget } from "@/lib/skyScene";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import {
+  STAR_TARGET_ID_PREFIX,
+  starTargetId,
+} from "@/lib/skyCatalogTargets";
 import { HORIZON_SOURCE_COLORS } from "@/components/sky/horizonSources";
 
 type SkyMapProps = {
   /** The same scene the 3D dome renders, built once per time and location. */
   scene: SkyScene;
+  /** Named stars from the shared scene, selectable without a second marker. */
+  starTargets: SkyTarget[];
   /** The measured obstruction boundary, from the same horizon engine. */
   horizonSilhouette: HorizonSilhouette;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** The dome centres the selected object; the chart only links to it. */
+  onOpenIn3D?: (id: string) => void;
+  onOpenPlanet?: (id: string) => void;
 };
 
 const SIZE = 600;
 const CENTER = SIZE / 2;
 const RADIUS = 250;
+/** Half of a 44 px touch target, in CSS pixels, for nearest-star taps. */
+const NEAREST_STAR_TOUCH_PX = 22;
 
 function project(altitude: number, azimuth: number) {
   // Azimuthal equidistant projection, centered on the zenith.
@@ -34,18 +45,64 @@ function project(altitude: number, azimuth: number) {
 
 export default function SkyMap({
   scene,
+  starTargets,
   horizonSilhouette,
   selectedId,
   onSelect,
+  onOpenIn3D,
+  onOpenPlanet,
 }: SkyMapProps) {
   const [showConstellations, setShowConstellations] = useState(true);
   const [showStarNames, setShowStarNames] = useState(true);
 
   const { stars, constellationSegments, targets: visibleTargets } = scene;
 
-  const selected = visibleTargets.find(
-    (target) => target.id === selectedId
+  /** A star is selectable from the chart, so it needs the same details panel. */
+  const selected =
+    visibleTargets.find((target) => target.id === selectedId) ??
+    starTargets.find((target) => target.id === selectedId);
+
+  const starTargetsById = useMemo(
+    () => new Map(starTargets.map((target) => [target.id, target])),
+    [starTargets],
   );
+
+  const selectedIsStar = selectedId?.startsWith(STAR_TARGET_ID_PREFIX);
+
+  /**
+   * Stars are a few pixels across, so an empty-sky tap resolves to the nearest
+   * named star within half a touch target. Invisible per-star hit discs would
+   * overlap in dense fields and stack 143 elements in the way of every tap.
+   */
+  const selectNearestStar = (event: MouseEvent<SVGCircleElement>) => {
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg) return;
+
+    const rect = svg.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const x = ((event.clientX - rect.left) / rect.width) * SIZE;
+    const y = ((event.clientY - rect.top) / rect.height) * SIZE;
+    const threshold = (NEAREST_STAR_TOUCH_PX * SIZE) / rect.width;
+
+    let nearest: SkyTarget | null = null;
+    let nearestDistance = threshold;
+
+    for (const star of stars) {
+      const starTarget = starTargetsById.get(starTargetId(star.name));
+      if (!starTarget || starTarget.blocked) continue;
+
+      const point = project(star.altitude, star.azimuth);
+      const distance = Math.hypot(point.x - x, point.y - y);
+
+      if (distance < nearestDistance) {
+        nearest = starTarget;
+        nearestDistance = distance;
+      }
+    }
+
+    if (nearest) onSelect(nearest.id);
+  };
 
   /**
    * The obstruction is the band between the measured altitude curve and the
@@ -161,6 +218,7 @@ export default function SkyMap({
             fill="url(#night-sky)"
             stroke="#475569"
             strokeWidth="1.5"
+            onClick={selectNearestStar}
           />
 
           <g clipPath="url(#chart-clip)">
@@ -188,9 +246,35 @@ export default function SkyMap({
             {stars.map((star) => {
               const point = project(star.altitude, star.azimuth);
               const radius = Math.max(1.1, Math.min(4, 3.6 - star.magnitude * 0.7));
+              const starTarget = starTargetsById.get(starTargetId(star.name));
+              const isSelected = starTarget?.id === selectedId;
+              /** Names hidden by the obstruction stay unselectable, like the dome. */
+              const isSelectable = Boolean(starTarget) && !starTarget?.blocked;
 
               return (
-                <g key={star.name}>
+                <g
+                  key={star.name}
+                  role={isSelectable ? "button" : undefined}
+                  tabIndex={isSelectable ? -1 : undefined}
+                  aria-label={isSelectable ? `Select ${star.name}` : undefined}
+                  aria-pressed={isSelectable ? isSelected : undefined}
+                  className={isSelectable ? "cursor-pointer" : undefined}
+                  onClick={
+                    isSelectable
+                      ? () => onSelect(starTarget!.id)
+                      : undefined
+                  }
+                  onKeyDown={
+                    isSelectable
+                      ? (event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onSelect(starTarget!.id);
+                          }
+                        }
+                      : undefined
+                  }
+                >
                   {star.magnitude < 1.1 && (
                     <circle
                       cx={point.x}
@@ -208,6 +292,16 @@ export default function SkyMap({
                     fill={star.magnitude < 1.1 ? "#ffffff" : "#b9d7ff"}
                     opacity={star.magnitude > 3 ? 0.65 : 0.95}
                   />
+                  {isSelected && (
+                    <circle
+                      cx={point.x}
+                      cy={point.y}
+                      r={radius + 5.5}
+                      fill="none"
+                      stroke="#d8b56f"
+                      strokeWidth="1.4"
+                    />
+                  )}
                   {showStarNames &&
                     star.magnitude < 1.5 &&
                     point.x > 35 &&
@@ -217,7 +311,9 @@ export default function SkyMap({
                       <text
                         x={point.x + 7}
                         y={point.y - 7}
-                        fill="#94a3b8"
+                        fill={
+                          isSelected ? "#ecd39d" : "#94a3b8"
+                        }
                         fontSize="10"
                       >
                         {star.name}
@@ -483,13 +579,46 @@ export default function SkyMap({
                 </p>
               </div>
               <div>
-                <p className="text-xs text-observatory-muted">Score</p>
+                <p className="text-xs text-observatory-muted">
+                  {selected.score === undefined ? "Magnitude" : "Score"}
+                </p>
                 <p className="mt-1 font-medium text-observatory-accent">
-                  {selected.score === undefined
-                    ? "—"
-                    : `${Math.round(selected.score)}/100`}
+                  {selected.score !== undefined
+                    ? `${Math.round(selected.score)}/100`
+                    : selected.magnitude !== undefined
+                      ? `V ${selected.magnitude.toFixed(1)}`
+                      : "—"}
                 </p>
               </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-observatory-line/60 pt-3 text-xs">
+              {selected.type === "planet" && onOpenPlanet && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPlanet(selected.id)}
+                  className="min-h-11 rounded-md border border-observatory-line px-2.5 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+                >
+                  Planetary view
+                </button>
+              )}
+              {!selectedIsStar && selected.type !== "planet" && (
+                <Link
+                  href={`/objects/${selected.id}`}
+                  className="inline-flex min-h-11 items-center font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
+                >
+                  Full details
+                </Link>
+              )}
+              {onOpenIn3D && (
+                <button
+                  type="button"
+                  onClick={() => onOpenIn3D(selected.id)}
+                  className="min-h-11 rounded-md border border-observatory-gold/50 px-2.5 font-medium text-observatory-gold hover:bg-observatory-gold/10"
+                >
+                  Show in 3D dome
+                </button>
+              )}
             </div>
           </div>
         ) : (

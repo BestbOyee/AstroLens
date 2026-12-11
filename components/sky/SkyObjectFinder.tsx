@@ -13,8 +13,9 @@ interface SkyObjectFinderProps {
 /**
  * Keyboard-reachable way to reach a catalog object or named catalog star:
  * type a name, then press Enter or Tab to the matching buttons. Every result
- * is a real button so the webGL markers' pointer-only selection is not the
- * only path.
+ * is a real button, so the pointer-only selection in the dome and on the chart
+ * is not the only path. Both views pass the same targets and select the same
+ * `?target=` id; only what follows the selection differs.
  */
 export default function SkyObjectFinder({
   targets,
@@ -73,7 +74,7 @@ export default function SkyObjectFinder({
       </div>
 
       <p id="sky-object-search-hint" className="mt-1 text-[11px] text-observatory-muted">
-        Enter centres the first match; every result is a button you can tab to.
+        Enter selects the first match; every result is a button you can tab to.
       </p>
 
       {trimmed.length > 0 && (
