@@ -6,6 +6,12 @@ import * as THREE from "three";
 
 import type { ConstellationLabel } from "@/lib/constellationLabels";
 import { buildSkyGrid } from "@/lib/skyGrid";
+import {
+  LABEL_SCREEN_PX,
+  spriteWorldHeight,
+  starBrightness,
+  starSizePx,
+} from "@/lib/skyLabelMetrics";
 import { selectLabeledStars } from "@/lib/starLabels";
 import {
   horizonToVector,
@@ -13,10 +19,8 @@ import {
 } from "@/lib/skyCoordinates";
 import type { SkyConstellationSegment, SkyStar, SkyTarget } from "@/lib/skyScene";
 import { buildPhasePath } from "@/lib/planetaryObservation";
-import type {
-  HorizonSilhouette,
-  HorizonSilhouetteSample,
-} from "@/lib/skyHorizonSilhouette";
+import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import { HORIZON_SOURCE_COLORS } from "@/components/sky/horizonSources";
 
 export const SKY_DOME_RADIUS = 100;
 
@@ -28,17 +32,6 @@ const TARGET_LABEL_RADIUS = SKY_DOME_RADIUS * 0.94;
 const HORIZON_SILHOUETTE_RADIUS = SKY_DOME_RADIUS * 0.99;
 const HORIZON_EDGE_RADIUS = SKY_DOME_RADIUS * 0.991;
 const SKY_GRID_RADIUS = SKY_DOME_RADIUS * 0.999;
-
-const HORIZON_SOURCE_COLORS: Record<
-  HorizonSilhouetteSample["source"],
-  string
-> = {
-  measured: "#8ecae6",
-  interpolated: "#6f9fc4",
-  bounded: "#a99ac9",
-  constant: "#6f9fc4",
-  none: "#3d4b5c",
-};
 
 const TARGET_CLEAR_COLOR = "#94c9a8";
 const TARGET_BLOCKED_COLOR = "#cf9b9b";
@@ -124,32 +117,21 @@ function SkyDome() {
   );
 }
 
-const gridLabelTextures = new Map<string, THREE.CanvasTexture>();
+const gridLabelTextures = new Map<string, LabelTexture>();
 
-function getGridLabelTexture(text: string): THREE.CanvasTexture {
+function getGridLabelTexture(text: string): LabelTexture {
   const cached = gridLabelTextures.get(text);
   if (cached) return cached;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 192;
-  canvas.height = 96;
+  const label = createTextLabel(text, {
+    color: "#a9bccd",
+    fontPx: 34,
+    weight: 500,
+  });
 
-  const context = canvas.getContext("2d")!;
-  context.font = "500 38px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.strokeStyle = "rgba(5, 9, 18, 0.9)";
-  context.lineWidth = 4;
-  context.strokeText(text, 96, 50);
-  context.fillStyle = "#91a6bb";
-  context.fillText(text, 96, 50);
+  gridLabelTextures.set(text, label);
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  gridLabelTextures.set(text, texture);
-
-  return texture;
+  return label;
 }
 
 function SkyGrid({ fov }: { fov: number }) {
@@ -196,7 +178,13 @@ function SkyGrid({ fov }: { fov: number }) {
       ),
     [],
   );
-  const labelWidth = 7 * fovScale(fov);
+  const viewportHeight = useThree((state) => state.size.height);
+  const labelHeight = spriteWorldHeight({
+    screenPx: LABEL_SCREEN_PX.grid,
+    radius: SKY_DOME_RADIUS * 0.925,
+    fovDegrees: fov,
+    viewportHeight,
+  });
 
   return (
     <group>
@@ -213,22 +201,30 @@ function SkyGrid({ fov }: { fov: number }) {
         />
       </lineSegments>
 
-      {labels.map((label) => (
-        <sprite
-          key={label.key}
-          position={[label.position.x, label.position.y, label.position.z]}
-          scale={[labelWidth, labelWidth / 2, 1]}
-          renderOrder={1}
-        >
-          <spriteMaterial
-            map={getGridLabelTexture(label.text)}
-            transparent
-            opacity={0.4}
-            depthTest={false}
-            depthWrite={false}
-          />
-        </sprite>
-      ))}
+      {labels.map((gridLabel) => {
+        const label = getGridLabelTexture(gridLabel.text);
+
+        return (
+          <sprite
+            key={gridLabel.key}
+            position={[
+              gridLabel.position.x,
+              gridLabel.position.y,
+              gridLabel.position.z,
+            ]}
+            scale={[labelHeight * label.aspect, labelHeight, 1]}
+            renderOrder={1}
+          >
+            <spriteMaterial
+              map={label.texture}
+              transparent
+              opacity={0.55}
+              depthTest={false}
+              depthWrite={false}
+            />
+          </sprite>
+        );
+      })}
     </group>
   );
 }
@@ -474,7 +470,7 @@ function HorizonSilhouetteMesh({
               args={[uncertaintyPositions, 3]}
             />
           </bufferGeometry>
-                      <lineBasicMaterial
+            <lineBasicMaterial
               color="#b8c5d4"
               transparent
               opacity={0.32}
@@ -492,8 +488,7 @@ const STAR_VERTEX_SHADER = /* glsl */ `
   attribute float aBrightness;
   attribute vec3 aColor;
 
-  uniform float uProjectionScale;
-  uniform float uStarDistance;
+  uniform float uPixelRatio;
 
   varying vec3 vColor;
   varying float vBrightness;
@@ -502,13 +497,9 @@ const STAR_VERTEX_SHADER = /* glsl */ `
     vColor = aColor;
     vBrightness = aBrightness;
 
-    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * viewPosition;
-    gl_PointSize = clamp(
-      aSize * uProjectionScale / uStarDistance,
-      2.0,
-      48.0
-    );
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // aSize is a diameter in CSS pixels; point sizes are device pixels.
+    gl_PointSize = max(aSize, 1.6) * uPixelRatio;
   }
 `;
 
@@ -556,15 +547,8 @@ function StarField({
     STAR_HIT_RADIUS_PX;
 
   const uniforms = useMemo(
-    () => ({
-      uProjectionScale: {
-        value:
-          (height * Math.max(1, dpr)) /
-          (2 * Math.tan((REFERENCE_FOV * Math.PI) / 360)),
-      },
-      uStarDistance: { value: STAR_RADIUS },
-    }),
-    [height, dpr],
+    () => ({ uPixelRatio: { value: Math.max(1, dpr) } }),
+    [dpr],
   );
 
   const geometry = useMemo(() => {
@@ -590,15 +574,8 @@ function StarField({
       positions[index * 3] = position.x;
       positions[index * 3 + 1] = position.y;
       positions[index * 3 + 2] = position.z;
-      sizes[index] = Math.max(1.6, 3.6 - star.magnitude * 0.48);
-      brightness[index] =
-        star.magnitude <= 0.5
-          ? 1
-          : star.magnitude <= 1.5
-            ? 0.94
-            : star.magnitude <= 2.5
-              ? 0.86
-              : 0.74;
+      sizes[index] = starSizePx(star.magnitude);
+      brightness[index] = starBrightness(star.magnitude);
       color.toArray(colors, index * 3);
     });
 
@@ -665,32 +642,81 @@ function StarField({
   );
 }
 
-const starLabelTextures = new Map<string, THREE.CanvasTexture>();
+interface LabelTexture {
+  texture: THREE.CanvasTexture;
+  /** Canvas width ÷ height, so a sprite can be sized by its height. */
+  aspect: number;
+}
 
-function getStarLabelTexture(name: string): THREE.CanvasTexture {
-  const cached = starLabelTextures.get(name);
-  if (cached) return cached;
+const FONT_STACK = "ui-sans-serif, system-ui, sans-serif";
+
+/**
+ * Text sprites are measured, not padded into a fixed 4:1 canvas. The old
+ * fixed canvas held a 36 px name in 128 px of height, so three quarters of
+ * every sprite was transparent: the name rendered around 6 px tall and the
+ * sprite's invisible width also enlarged its click area. Sizing the canvas to
+ * the text fixes both.
+ */
+function createTextLabel(
+  text: string,
+  {
+    color,
+    fontPx,
+    weight,
+  }: { color: string; fontPx: number; weight: number },
+): LabelTexture {
+  const measureCanvas = document.createElement("canvas");
+  const measureContext = measureCanvas.getContext("2d")!;
+  const font = `${weight} ${fontPx}px ${FONT_STACK}`;
+
+  measureContext.font = font;
+
+  const padding = Math.round(fontPx * 0.3);
+  const width = Math.max(
+    8,
+    Math.ceil(measureContext.measureText(text).width + padding * 2),
+  );
+  const height = Math.ceil(fontPx * 1.4);
 
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = width;
+  canvas.height = height;
 
   const context = canvas.getContext("2d")!;
-  context.font = "600 36px ui-sans-serif, system-ui, sans-serif";
+  const baseline = height / 2 + fontPx * 0.03;
+
+  context.font = font;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.strokeStyle = "rgba(5, 9, 18, 0.92)";
-  context.lineWidth = 5;
-  context.strokeText(name, 256, 66);
-  context.fillStyle = "#d4e2f1";
-  context.fillText(name, 256, 66);
+  context.lineJoin = "round";
+  context.strokeStyle = "rgba(4, 8, 16, 0.92)";
+  context.lineWidth = Math.max(3, fontPx * 0.12);
+  context.strokeText(text, width / 2, baseline);
+  context.fillStyle = color;
+  context.fillText(text, width / 2, baseline);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
-  starLabelTextures.set(name, texture);
 
-  return texture;
+  return { texture, aspect: width / height };
+}
+
+const starLabelTextures = new Map<string, LabelTexture>();
+
+function getStarLabelTexture(name: string): LabelTexture {
+  const cached = starLabelTextures.get(name);
+  if (cached) return cached;
+
+  const label = createTextLabel(name, {
+    color: "#d4e2f1",
+    fontPx: 40,
+    weight: 600,
+  });
+
+  starLabelTextures.set(name, label);
+
+  return label;
 }
 
 /**
@@ -708,7 +734,14 @@ function StarLabels({
   onSelectStar: (name: string) => void;
 }) {
   const labeled = useMemo(() => selectLabeledStars(stars), [stars]);
-  const labelWidth = 21 * fovScale(fov);
+  const viewportHeight = useThree((state) => state.size.height);
+  const labelHeight = spriteWorldHeight({
+    screenPx: LABEL_SCREEN_PX.star,
+    radius: STAR_LABEL_RADIUS,
+    fovDegrees: fov,
+    viewportHeight,
+  });
+
 
   return (
     <>
@@ -718,12 +751,13 @@ function StarLabels({
           star.azimuth,
           STAR_LABEL_RADIUS,
         );
+        const label = getStarLabelTexture(star.name);
 
         return (
           <sprite
             key={star.name}
             position={[position.x, position.y, position.z]}
-            scale={[labelWidth, labelWidth / 4, 1]}
+            scale={[labelHeight * label.aspect, labelHeight, 1]}
             renderOrder={1}
             onClick={(event: ThreeEvent<MouseEvent>) => {
               event.stopPropagation();
@@ -731,7 +765,7 @@ function StarLabels({
             }}
           >
             <spriteMaterial
-              map={getStarLabelTexture(star.name)}
+              map={label.texture}
               transparent
               opacity={0.92}
               depthTest={false}
@@ -744,32 +778,21 @@ function StarLabels({
   );
 }
 
-const constellationLabelTextures = new Map<string, THREE.CanvasTexture>();
+const constellationLabelTextures = new Map<string, LabelTexture>();
 
-function getConstellationLabelTexture(name: string): THREE.CanvasTexture {
+function getConstellationLabelTexture(name: string): LabelTexture {
   const cached = constellationLabelTextures.get(name);
   if (cached) return cached;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  const label = createTextLabel(name, {
+    color: "#93a9c0",
+    fontPx: 38,
+    weight: 600,
+  });
 
-  const context = canvas.getContext("2d")!;
-  context.font = "600 36px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.strokeStyle = "rgba(5, 9, 18, 0.92)";
-  context.lineWidth = 5;
-  context.strokeText(name, 256, 66);
-  context.fillStyle = "#849bb4";
-  context.fillText(name, 256, 66);
+  constellationLabelTextures.set(name, label);
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  constellationLabelTextures.set(name, texture);
-
-  return texture;
+  return label;
 }
 
 function ConstellationNameLabels({
@@ -779,28 +802,35 @@ function ConstellationNameLabels({
   labels: ConstellationLabel[];
   fov: number;
 }) {
-  const labelWidth = 24 * fovScale(fov);
+  const viewportHeight = useThree((state) => state.size.height);
+  const labelHeight = spriteWorldHeight({
+    screenPx: LABEL_SCREEN_PX.constellation,
+    radius: SKY_DOME_RADIUS * 0.93,
+    fovDegrees: fov,
+    viewportHeight,
+  });
 
   return (
     <>
-      {labels.map((label) => {
+      {labels.map((constellation) => {
         const position = horizonToVector(
-          Math.min(90, label.altitude + 1.5),
-          label.azimuth,
+          Math.min(90, constellation.altitude + 1.5),
+          constellation.azimuth,
           SKY_DOME_RADIUS * 0.93,
         );
+        const label = getConstellationLabelTexture(constellation.name);
 
         return (
           <sprite
-            key={label.name}
+            key={constellation.name}
             position={[position.x, position.y, position.z]}
-            scale={[labelWidth, labelWidth / 4, 1]}
+            scale={[labelHeight * label.aspect, labelHeight, 1]}
             renderOrder={1}
           >
             <spriteMaterial
-              map={getConstellationLabelTexture(label.name)}
+              map={label.texture}
               transparent
-              opacity={0.75}
+              opacity={0.85}
               depthTest={false}
               depthWrite={false}
             />
@@ -861,32 +891,21 @@ function ConstellationLines({
   );
 }
 
-const targetLabelTextures = new Map<string, THREE.CanvasTexture>();
+const targetLabelTextures = new Map<string, LabelTexture>();
 
-function getTargetLabelTexture(name: string): THREE.CanvasTexture {
+function getTargetLabelTexture(name: string): LabelTexture {
   const cached = targetLabelTextures.get(name);
   if (cached) return cached;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  const label = createTextLabel(name, {
+    color: "#ffffff",
+    fontPx: 42,
+    weight: 600,
+  });
 
-  const context = canvas.getContext("2d")!;
-  context.font = "600 44px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.strokeStyle = "rgba(2, 6, 23, 0.92)";
-  context.lineWidth = 6;
-  context.strokeText(name, 256, 66);
-  context.fillStyle = "#ffffff";
-  context.fillText(name, 256, 66);
+  targetLabelTextures.set(name, label);
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  targetLabelTextures.set(name, texture);
-
-  return texture;
+  return label;
 }
 
 const targetSelectionTexture = (() => {
@@ -1079,8 +1098,14 @@ function TargetField({
   const scale = fovScale(fov);
   const markerSize = 3.2 * scale;
   const markerHitSize = 11 * scale;
-  const labelWidth = 26 * scale;
   const selectionSize = 8.5 * scale;
+  const viewportHeight = useThree((state) => state.size.height);
+  const labelHeight = spriteWorldHeight({
+    screenPx: LABEL_SCREEN_PX.target,
+    radius: TARGET_LABEL_RADIUS,
+    fovDegrees: fov,
+    viewportHeight,
+  });
 
   return (
     <>
@@ -1110,6 +1135,7 @@ function TargetField({
               1 + (target.angularDiameterArcsec ?? 0) / 90,
             )
           : 1;
+        const labelTexture = getTargetLabelTexture(target.name);
 
         return (
           <group
@@ -1171,14 +1197,14 @@ function TargetField({
             </sprite>
             <sprite
               position={[label.x, label.y, label.z]}
-              scale={[labelWidth, labelWidth / 4, 1]}
+              scale={[labelHeight * labelTexture.aspect, labelHeight, 1]}
               renderOrder={5}
             >
               <spriteMaterial
-                map={getTargetLabelTexture(target.name)}
+                map={labelTexture.texture}
                 color={color}
                 transparent
-                opacity={target.blocked ? 0.72 : 0.88}
+                opacity={target.blocked ? 0.72 : 0.9}
                 depthTest={false}
                 depthWrite={false}
               />
@@ -1261,6 +1287,11 @@ function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
   const activeCamera = useThree((state) => state.camera);
   const set = useThree((state) => state.set);
   const invalidate = useThree((state) => state.invalidate);
+  const size = useThree((state) => state.size);
+
+  // A camera created as a scene child keeps aspect 1 unless it is told the
+  // canvas shape, which stretches the whole dome on a wide screen.
+  const aspect = size.height > 0 ? size.width / size.height : 1;
 
   const quaternion = useMemo(() => {
     const direction = viewDirection(yaw, pitch);
@@ -1279,8 +1310,9 @@ function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
 
     camera.quaternion.copy(quaternion);
 
-    if (camera.fov !== fov) {
+    if (camera.fov !== fov || camera.aspect !== aspect) {
       camera.fov = fov;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
 
@@ -1290,7 +1322,7 @@ function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
     }
 
     invalidate();
-  }, [quaternion, fov, activeCamera, set, invalidate]);
+  }, [quaternion, fov, aspect, activeCamera, set, invalidate]);
 
   return (
     <perspectiveCamera

@@ -1,26 +1,31 @@
 "use client";
 
 function formatOffset(minutes: number): string {
-  if (minutes <= 0) return "Now";
+  if (!Number.isFinite(minutes) || Math.round(minutes) === 0) return "Now";
 
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
+  const sign = minutes > 0 ? "+" : "−";
+  const absolute = Math.abs(Math.round(minutes));
+  const hours = Math.floor(absolute / 60);
+  const remainder = absolute % 60;
 
-  if (hours === 0) return `+${remainder} min`;
-  if (remainder === 0) return `+${hours} h`;
+  if (hours === 0) return `${sign}${remainder} min`;
+  if (remainder === 0) return `${sign}${hours} h`;
 
-  return `+${hours} h ${remainder} min`;
+  return `${sign}${hours} h ${remainder} min`;
 }
 
 /**
- * Scrubber for evaluating the dashboard at a later time.
+ * Scrubber for evaluating the dashboard at another time.
  *
  * It only changes the reference time passed to the existing evaluation model;
- * it does not introduce a second scoring path.
+ * it does not introduce a second scoring path. The offset is signed so one
+ * control can drive every sky view; `minMinutes` defaults to zero for callers
+ * that only look ahead.
  */
 export default function TimePreviewControl({
   referenceTime,
   offsetMinutes,
+  minMinutes = 0,
   maxMinutes,
   stepMinutes,
   onChange,
@@ -28,13 +33,14 @@ export default function TimePreviewControl({
 }: {
   referenceTime: Date;
   offsetMinutes: number;
+  minMinutes?: number;
   maxMinutes: number;
   stepMinutes: number;
   onChange: (minutes: number) => void;
   onReset: () => void;
 }) {
   const inputId = "sky-preview-time";
-  const isPreview = offsetMinutes > 0;
+  const isPreview = offsetMinutes !== 0;
 
   return (
     <section className="rounded-xl border border-observatory-line bg-observatory-900 p-3 sm:p-4">
@@ -55,7 +61,7 @@ export default function TimePreviewControl({
         <input
           id={inputId}
           type="range"
-          min={0}
+          min={Math.min(0, minMinutes)}
           max={maxMinutes}
           step={stepMinutes}
           value={offsetMinutes}
@@ -78,8 +84,8 @@ export default function TimePreviewControl({
 
       <p className="mt-1 text-[11px] leading-4 text-observatory-muted">
         Target positions, the Sun, the Moon, and the planning sweep are
-        recomputed for this time. Weather uses the hourly forecast when it
-        covers the hour.
+        recomputed for this time in both sky views. Weather uses the hourly
+        forecast when it covers the hour.
       </p>
     </section>
   );

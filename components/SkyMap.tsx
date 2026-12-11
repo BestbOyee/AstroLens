@@ -2,19 +2,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 
-import { CATALOG_STARS, CONSTELLATIONS } from "@/data/stars";
-import { buildSkyScene, type SkyTarget } from "@/lib/skyScene";
-
-export type SkyMapTarget = SkyTarget;
+import type { SkyScene } from "@/lib/skyScene";
+import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import { HORIZON_SOURCE_COLORS } from "@/components/sky/horizonSources";
 
 type SkyMapProps = {
-  targets: SkyMapTarget[];
-  location: {
-    latitude: number;
-    longitude: number;
-  };
-  date: Date;
+  /** The same scene the 3D dome renders, built once per time and location. */
+  scene: SkyScene;
+  /** The measured obstruction boundary, from the same horizon engine. */
+  horizonSilhouette: HorizonSilhouette;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
 };
 
 const SIZE = 600;
@@ -33,31 +33,70 @@ function project(altitude: number, azimuth: number) {
 }
 
 export default function SkyMap({
-  targets,
-  location,
-  date,
+  scene,
+  horizonSilhouette,
+  selectedId,
+  onSelect,
 }: SkyMapProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showConstellations, setShowConstellations] = useState(true);
   const [showStarNames, setShowStarNames] = useState(true);
-
-  const scene = useMemo(
-    () =>
-      buildSkyScene({
-        location,
-        date,
-        targets,
-        stars: CATALOG_STARS,
-        constellations: CONSTELLATIONS,
-      }),
-    [location, date, targets]
-  );
 
   const { stars, constellationSegments, targets: visibleTargets } = scene;
 
   const selected = visibleTargets.find(
     (target) => target.id === selectedId
   );
+
+  /**
+   * The obstruction is the band between the measured altitude curve and the
+   * mathematical horizon. Filling it hides whatever the terrain hides, the
+   * same way the dome's silhouette fill does.
+   */
+  const horizonShape = useMemo(() => {
+    const { samples } = horizonSilhouette;
+
+    if (!horizonSilhouette.hasSilhouette || samples.length < 2) return null;
+
+    const curve = samples.map((sample) =>
+      project(sample.altitude, sample.azimuth),
+    );
+
+    let path = `M ${curve[0].x.toFixed(2)} ${curve[0].y.toFixed(2)}`;
+
+    for (let index = 1; index < curve.length; index++) {
+      path += ` L ${curve[index].x.toFixed(2)} ${curve[index].y.toFixed(2)}`;
+    }
+
+    // Close the band along the mathematical horizon.
+    for (let azimuth = 360; azimuth >= 0; azimuth -= 1) {
+      const rim = project(0, azimuth);
+      path += ` L ${rim.x.toFixed(2)} ${rim.y.toFixed(2)}`;
+    }
+
+    const edges = samples.slice(0, -1).map((sample, index) => {
+      const next = samples[index + 1];
+      const from = curve[index];
+      const to = curve[index + 1];
+
+      return {
+        key: `${sample.azimuth}-${next.azimuth}`,
+        source: next.source,
+        from,
+        to,
+      };
+    });
+
+    const measured = samples.filter(
+      (sample) => sample.source === "measured",
+    );
+
+    return { path: `${path} Z`, edges, measured };
+  }, [horizonSilhouette]);
+
+  const horizonSources = new Set(
+    horizonSilhouette.samples.map((sample) => sample.source),
+  );
+  const hasHorizonData = horizonSilhouette.measuredDirections > 0;
 
   return (
     <section className="overflow-hidden rounded-2xl border border-observatory-line bg-[#050914] text-observatory-text">
@@ -208,6 +247,42 @@ export default function SkyMap({
                 );
               })}
 
+            {/*
+             * Measured obstruction: the fill hides sky the terrain hides, and
+             * the edge changes colour where the altitude is inferred rather
+             * than recorded.
+             */}
+            {horizonShape && (
+              <g aria-label="Measured horizon obstruction">
+                <path d={horizonShape.path} fill="#050a12" opacity="0.94" />
+                {horizonShape.edges.map((edge) => (
+                  <line
+                    key={edge.key}
+                    x1={edge.from.x}
+                    y1={edge.from.y}
+                    x2={edge.to.x}
+                    y2={edge.to.y}
+                    stroke={HORIZON_SOURCE_COLORS[edge.source]}
+                    strokeWidth="1.2"
+                    opacity="0.85"
+                  />
+                ))}
+                {horizonShape.measured.map((sample) => {
+                  const point = project(sample.altitude, sample.azimuth);
+
+                  return (
+                    <circle
+                      key={`measured-${sample.azimuth}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r="1.9"
+                      fill={HORIZON_SOURCE_COLORS.measured}
+                    />
+                  );
+                })}
+              </g>
+            )}
+
             {/* Recommended targets are highlighted separately */}
             {visibleTargets.map((target) => {
               const point = project(target.altitude, target.azimuth);
@@ -221,11 +296,11 @@ export default function SkyMap({
                   aria-label={`Select ${target.name}`}
                   aria-pressed={isSelected}
                   className="cursor-pointer"
-                  onClick={() => setSelectedId(target.id)}
+                  onClick={() => onSelect(target.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
-                      setSelectedId(target.id);
+                      onSelect(target.id);
                     }
                   }}
                 >
@@ -239,9 +314,9 @@ export default function SkyMap({
                     cx={point.x}
                     cy={point.y}
                     r={isSelected ? 8 : 5}
-                    fill="#38bdf8"
+                    fill={target.blocked ? "#cf9b9b" : "#38bdf8"}
                     fillOpacity="0.22"
-                    stroke="#38bdf8"
+                    stroke={target.blocked ? "#cf9b9b" : "#38bdf8"}
                     strokeWidth="1.5"
                   />
                   <circle
@@ -302,13 +377,67 @@ export default function SkyMap({
           </span>
           <span className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-sky-400" />
-            Recommended target
+            Catalog target
           </span>
+          {visibleTargets.some((target) => target.blocked) && (
+            <span className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#cf9b9b]" />
+              Below your measured horizon
+            </span>
+          )}
           <span className="flex items-center gap-2">
             <span className="h-px w-4 bg-blue-300" />
             Constellation line
           </span>
         </div>
+
+        {horizonShape && (
+          <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-observatory-muted">
+            {horizonSources.has("measured") && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#8ecae6]" />
+                Measured direction
+              </span>
+            )}
+            {horizonSources.has("interpolated") && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-px w-4 bg-[#6f9fc4]" />
+                Interpolated edge
+              </span>
+            )}
+            {horizonSources.has("bounded") && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-px w-4 bg-[#a99ac9]" />
+                Wide-gap bound
+              </span>
+            )}
+            {horizonSources.has("constant") && (
+              <span>One reading applied all around</span>
+            )}
+          </div>
+        )}
+
+        <p className="mt-2 text-center text-[11px] leading-4 text-observatory-muted">
+          {!hasHorizonData ? (
+            <>
+              No measured horizon saved, so only the mathematical horizon is
+              shown.{" "}
+              <Link
+                href="/settings#horizon"
+                className="font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
+              >
+                Measure your horizon
+              </Link>
+            </>
+          ) : !horizonSilhouette.hasSilhouette ? (
+            <>Your saved horizon is flat at 0°, so nothing is obstructed.</>
+          ) : (
+            <>
+              The shaded band is your measured obstruction; a target inside it
+              is marked red. Weather and equipment are separate.
+            </>
+          )}
+        </p>
       </div>
 
       <div className="border-t border-observatory-line px-5 py-4 sm:px-6">
@@ -320,11 +449,22 @@ export default function SkyMap({
                 <p className="mt-1 text-sm capitalize text-observatory-muted">
                   {selected.type}
                 </p>
+                {selected.blocked ? (
+                  <p className="mt-1 text-xs font-medium text-observatory-blocked">
+                    Below your measured horizon at this azimuth
+                  </p>
+                ) : (
+                  hasHorizonData && (
+                    <p className="mt-1 text-xs font-medium text-observatory-clear">
+                      Clear of your measured horizon
+                    </p>
+                  )
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedId(null)}
-                className="text-sm text-observatory-muted hover:text-white"
+                                  onClick={() => onSelect(null)}
+                  className="text-sm text-observatory-muted hover:text-white"
               >
                 Clear selection
               </button>
@@ -360,7 +500,7 @@ export default function SkyMap({
 
         {visibleTargets.length === 0 && (
           <p className="mt-3 text-sm text-observatory-muted">
-            No recommended targets are currently above the horizon.
+            No catalog targets are currently above the horizon.
           </p>
         )}
       </div>

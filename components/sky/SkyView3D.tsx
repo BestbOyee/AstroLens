@@ -5,32 +5,23 @@ import { Canvas, useThree } from "@react-three/fiber";
 import Link from "next/link";
 
 import { astronomicalObjects } from "@/data/objects";
-import { CATALOG_STARS, CONSTELLATIONS } from "@/data/stars";
+import { CONSTELLATIONS } from "@/data/stars";
 import { useObservatory } from "@/context/ObservatoryContext";
-import {
-  buildCatalogTargets,
-  buildStarTargets,
-} from "@/lib/skyCatalogTargets";
+import { buildStarTargets } from "@/lib/skyCatalogTargets";
 import { buildConstellationLabels } from "@/lib/constellationLabels";
-import { buildHorizonSilhouette } from "@/lib/skyHorizonSilhouette";
-import {
-  clampSkyTimeShift,
-  formatSkyTimeShift,
-  shiftSkyTime,
-  SKY_TIME_SHIFT_LIMIT_MINUTES,
-  SKY_TIME_SHIFT_STEP_MINUTES,
-} from "@/lib/skyTime";
+import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import {
   clampViewPitch,
   compassLabel,
   normalizeAzimuth,
 } from "@/lib/skyCoordinates";
 import { focusViewOnTarget } from "@/lib/skyObjectSearch";
-import { buildSkyScene } from "@/lib/skyScene";
-import {
-  getNextPlanetaryEvent,
-  type PlanetaryEventSummary,
-} from "@/lib/planetaryObservation";
+import type {
+  SkyConstellationSegment,
+  SkyStar,
+  SkyTarget,
+} from "@/lib/skyScene";
+import { getNextPlanetaryEvent } from "@/lib/planetaryObservation";
 
 import SkyObjectFinder from "@/components/sky/SkyObjectFinder";
 import SkyScene3D from "@/components/sky/SkyScene3D";
@@ -67,29 +58,71 @@ function SceneInvalidator({ previewTime }: { previewTime: Date }) {
 }
 
 /**
+ * Next planetary event for the selected planet. The ephemeris search is the
+ * one costly calculation in this card, so it is memoised on primitives rather
+ * than re-run on every drag frame.
+ */
+function PlanetEventNote({
+  planetId,
+  previewTimeMs,
+}: {
+  planetId: string;
+  previewTimeMs: number;
+}) {
+  const event = useMemo(
+    () => getNextPlanetaryEvent(planetId, new Date(previewTimeMs)),
+    [planetId, previewTimeMs],
+  );
+
+  if (!event) return null;
+
+  return (
+    <p className="mt-1 text-[11px] text-observatory-muted">
+      Next: {event.title} ·{" "}
+      {event.time.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })}
+    </p>
+  );
+}
+
+/**
  * A camera-at-the-centre sky dome. Drag looks around, pinch or scroll changes
  * the field of view, and nothing rotates on its own.
+ *
+ * The scene, the reference time, and the selection come from the Sky route so
+ * the 2D chart and the dome cannot disagree about where or when they are. This
+ * component owns only the camera, the field of view, and the layer toggles.
  */
 export default function SkyView3D({
+  previewTime,
+  stars,
+  constellationSegments,
+  targets,
+  horizonSilhouette,
+  selectedTargetId,
+  onSelectTarget,
   onOpenPlanet,
 }: {
+  previewTime: Date;
+  stars: SkyStar[];
+  constellationSegments: SkyConstellationSegment[];
+  targets: SkyTarget[];
+  horizonSilhouette: HorizonSilhouette;
+  selectedTargetId: string | null;
+  onSelectTarget: (id: string | null) => void;
   /** Opens the planet sheet on the Sky route; the 3D card cannot own it. */
   onOpenPlanet?: (id: string) => void;
-} = {}) {
+}) {
   const { location, horizon } = useObservatory();
 
   const [fov, setFov] = useState(DEFAULT_FOV);
-  const [now, setNow] = useState(() => new Date());
-  const [timeShiftMinutes, setTimeShiftMinutes] = useState(0);
   const [showGrid, setShowGrid] = useState(false);
   const [showStarNames, setShowStarNames] = useState(false);
   const [showConstellationNames, setShowConstellationNames] =
     useState(false);
-  const [deepLinkTargetId] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-
-    return new URLSearchParams(window.location.search).get("target");
-  });
 
   const surfaceRef = useRef<HTMLDivElement>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
@@ -103,86 +136,43 @@ export default function SkyView3D({
     fovRef.current = fov;
   }, [fov]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
-
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const previewTime = useMemo(
-    () => shiftSkyTime(now, timeShiftMinutes),
-    [now, timeShiftMinutes],
-  );
-
-  const previewTimeLabel = useMemo(
-    () =>
-      previewTime.toLocaleString(undefined, {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      }),
-    [previewTime],
-  );
-
-  const targets = useMemo(
-    () =>
-      buildCatalogTargets({
-        objects: astronomicalObjects,
-        location,
-        date: previewTime,
-        horizon,
-      }),
-    [location, previewTime, horizon],
-  );
-
-  const scene = useMemo(
-    () =>
-      buildSkyScene({
-        location,
-        date: previewTime,
-        stars: CATALOG_STARS,
-        constellations: CONSTELLATIONS,
-        targets,
-      }),
-    [location, previewTime, targets],
-  );
-
   const starTargets = useMemo(
-    () => buildStarTargets({ stars: scene.stars, horizon }),
-    [scene.stars, horizon],
+    () => buildStarTargets({ stars, horizon }),
+    [stars, horizon],
   );
 
   const selectableTargets = useMemo(
-    () => [...scene.targets, ...starTargets],
-    [scene.targets, starTargets],
+    () => [...targets, ...starTargets],
+    [targets, starTargets],
   );
 
-  // A recommendation card hands off directly to the matching 3D target. The
-  // URL is read once, so the initial camera and card do not need a state sync
-  // effect after the scene has been positioned.
-  const initialTarget = deepLinkTargetId
-    ? selectableTargets.find((target) => target.id === deepLinkTargetId)
-    : undefined;
-  const [view, setView] = useState(() =>
-    initialTarget
-      ? focusViewOnTarget(initialTarget)
-      : { yaw: 0, pitch: 14 },
-  );
-  const [selectedTargetId, setSelectedTargetId] = useState<string | null>(
-    () => initialTarget?.id ?? null,
-  );
-  const [nextPlanetEvent, setNextPlanetEvent] =
-    useState<PlanetaryEventSummary | null>(() =>
-      initialTarget?.phaseFraction !== undefined
-        ? getNextPlanetaryEvent(initialTarget.id, new Date())
-        : null,
-    );
+  const focusedView = useMemo(() => {
+    const target = selectedTargetId
+      ? selectableTargets.find((entry) => entry.id === selectedTargetId)
+      : undefined;
 
-  const blockedCount = scene.targets.filter(
-    (target) => target.blocked,
-  ).length;
+    return target ? focusViewOnTarget(target) : null;
+  }, [selectedTargetId, selectableTargets]);
+
+  /**
+   * Drag state is keyed to the selection it was made under. A selection that
+   * arrives from elsewhere (a deep link, the finder, the 2D chart) has no
+   * matching drag state, so the camera falls back to centring that target.
+   * Selecting a marker records the current angles first, which is why a tap
+   * never moves the sky under the finger.
+   */
+  const [manualView, setManualView] = useState<{
+    selection: string | null;
+    angles: { yaw: number; pitch: number };
+  } | null>(null);
+
+  const defaultView = { yaw: 0, pitch: 14 };
+  const view =
+    manualView && manualView.selection === selectedTargetId
+      ? manualView.angles
+      : (focusedView ?? defaultView);
+
+  const blockedCount = targets.filter((target) => target.blocked).length;
 
   const selectedTarget = selectedTargetId
     ? selectableTargets.find((target) => target.id === selectedTargetId)
@@ -197,13 +187,8 @@ export default function SkyView3D({
     selectedTarget?.phaseFraction !== undefined ? selectedTarget.id : null;
 
   const constellationLabels = useMemo(
-    () => buildConstellationLabels(CONSTELLATIONS, scene.stars),
-    [scene.stars],
-  );
-
-  const horizonSilhouette = useMemo(
-    () => buildHorizonSilhouette(horizon),
-    [horizon],
+    () => buildConstellationLabels(CONSTELLATIONS, stars),
+    [stars],
   );
 
   const horizonSources = new Set(
@@ -299,10 +284,20 @@ export default function SkyView3D({
     const sensitivity =
       LOOK_SENSITIVITY * (fovRef.current / DEFAULT_FOV);
 
-    setView((current) => ({
-      yaw: normalizeAzimuth(current.yaw + deltaX * sensitivity),
-      pitch: clampViewPitch(current.pitch - deltaY * sensitivity),
-    }));
+    setManualView((current) => {
+      const base =
+        current && current.selection === selectedTargetId
+          ? current.angles
+          : view;
+
+      return {
+        selection: selectedTargetId,
+        angles: {
+          yaw: normalizeAzimuth(base.yaw + deltaX * sensitivity),
+          pitch: clampViewPitch(base.pitch - deltaY * sensitivity),
+        },
+      };
+    });
   };
 
   // There is deliberately no onLostPointerCapture handler: a touch pointer
@@ -315,28 +310,16 @@ export default function SkyView3D({
 
     switch (event.key) {
       case "ArrowLeft":
-        setView((current) => ({
-          ...current,
-          yaw: normalizeAzimuth(current.yaw - step),
-        }));
+        turnView(0 - step, 0);
         break;
       case "ArrowRight":
-        setView((current) => ({
-          ...current,
-          yaw: normalizeAzimuth(current.yaw + step),
-        }));
+        turnView(step, 0);
         break;
       case "ArrowUp":
-        setView((current) => ({
-          ...current,
-          pitch: clampViewPitch(current.pitch + step),
-        }));
+        turnView(0, step);
         break;
       case "ArrowDown":
-        setView((current) => ({
-          ...current,
-          pitch: clampViewPitch(current.pitch - step),
-        }));
+        turnView(0, 0 - step);
         break;
       case "+":
       case "=":
@@ -368,24 +351,26 @@ export default function SkyView3D({
     }
   };
 
-  const faceNorth = () => setView({ yaw: 0, pitch: 0 });
-  const lookUp = () =>
-    setView((current) => ({ ...current, pitch: 82 }));
-
-  const rememberPlanetEvent = (id: string) => {
-    const target = selectableTargets.find((entry) => entry.id === id);
-
-    setNextPlanetEvent(
-      target && target.phaseFraction !== undefined
-        ? getNextPlanetaryEvent(id, new Date())
-        : null,
-    );
+  /** Records an absolute look direction for the current selection. */
+  const setLook = (yaw: number, pitch: number) => {
+    setManualView({
+      selection: selectedTargetId,
+      angles: { yaw: normalizeAzimuth(yaw), pitch: clampViewPitch(pitch) },
+    });
   };
+
+  const turnView = (deltaYaw: number, deltaPitch: number) => {
+    setLook(view.yaw + deltaYaw, view.pitch + deltaPitch);
+  };
+
+  const faceNorth = () => setLook(0, 0);
+  const lookUp = () => setLook(view.yaw, 82);
 
   const selectTarget = (id: string) => {
     if (dragTravelRef.current > 6) return;
-    rememberPlanetEvent(id);
-    setSelectedTargetId(id);
+
+    setManualView({ selection: id, angles: view });
+    onSelectTarget(id);
   };
 
   /**
@@ -399,8 +384,8 @@ export default function SkyView3D({
     const target = starTargets.find((entry) => entry.name === name);
     if (!target || target.blocked) return;
 
-    setNextPlanetEvent(null);
-    setSelectedTargetId(target.id);
+    setManualView({ selection: target.id, angles: view });
+    onSelectTarget(target.id);
   };
 
   /** Points the dome at an object or named star and opens its details card. */
@@ -408,9 +393,16 @@ export default function SkyView3D({
     const target = selectableTargets.find((entry) => entry.id === id);
     if (!target) return;
 
-    setView(focusViewOnTarget(target));
-    rememberPlanetEvent(id);
-    setSelectedTargetId(id);
+    setManualView({
+      selection: id,
+      angles: focusViewOnTarget(target),
+    });
+    onSelectTarget(id);
+  };
+
+  const clearSelection = () => {
+    setManualView({ selection: null, angles: view });
+    onSelectTarget(null);
   };
 
   return (
@@ -418,7 +410,7 @@ export default function SkyView3D({
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom. Layer toggles, an object finder, camera controls, and time controls are below the dome."
+        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to both sky views."
         className="relative h-[min(60vh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(68vh,44rem)]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -450,9 +442,9 @@ export default function SkyView3D({
             yaw={view.yaw}
             pitch={view.pitch}
             fov={fov}
-            stars={scene.stars}
-            constellationSegments={scene.constellationSegments}
-            targets={scene.targets}
+            stars={stars}
+            constellationSegments={constellationSegments}
+            targets={targets}
             horizonSilhouette={horizonSilhouette}
             constellationLabels={constellationLabels}
             showGrid={showGrid}
@@ -486,10 +478,7 @@ export default function SkyView3D({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedTargetId(null);
-                  setNextPlanetEvent(null);
-                }}
+                onClick={clearSelection}
                 aria-label="Close object details"
                 className="-mr-1 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-xl text-observatory-muted hover:bg-observatory-900 hover:text-observatory-text"
               >
@@ -541,16 +530,10 @@ export default function SkyView3D({
                   </div>
                 </dl>
 
-                {nextPlanetEvent && (
-                  <p className="mt-1 text-[11px] text-observatory-muted">
-                    Next: {nextPlanetEvent.title} ·{" "}
-                    {nextPlanetEvent.time.toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                  </p>
-                )}
+                <PlanetEventNote
+                  planetId={selectedTarget.id}
+                  previewTimeMs={previewTime.getTime()}
+                />
 
                 <p className="mt-1 text-[10px] leading-4 text-observatory-muted">
                   Disc size is exaggerated so the phase is visible on the whole
@@ -697,57 +680,6 @@ export default function SkyView3D({
         Drag to look · pinch or scroll to zoom · no auto-rotation
       </p>
 
-      <div className="flex flex-col gap-2 rounded-xl border border-observatory-line/80 bg-observatory-900/80 px-3 py-3 sm:flex-row sm:items-center sm:gap-4">
-        <div className="min-w-0 sm:w-56">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-observatory-muted">
-            Time preview
-          </p>
-          <p
-            className="mt-0.5 truncate text-sm text-observatory-text"
-            title={previewTimeLabel}
-          >
-            {previewTimeLabel}
-            {timeShiftMinutes !== 0 && (
-              <span className="ml-2 rounded-full border border-observatory-gold/30 bg-observatory-gold/10 px-2 py-0.5 text-[11px] font-medium text-observatory-gold">
-                {formatSkyTimeShift(timeShiftMinutes)}
-              </span>
-            )}
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-          <div className="min-w-0 flex-1">
-            <input
-              type="range"
-              min={-SKY_TIME_SHIFT_LIMIT_MINUTES}
-              max={SKY_TIME_SHIFT_LIMIT_MINUTES}
-              step={SKY_TIME_SHIFT_STEP_MINUTES}
-              value={timeShiftMinutes}
-              onChange={(event) =>
-                setTimeShiftMinutes(
-                  clampSkyTimeShift(Number(event.target.value)),
-                )
-              }
-              aria-label="Preview time offset from now"
-              aria-valuetext={formatSkyTimeShift(timeShiftMinutes)}
-              className="h-11 w-full cursor-pointer accent-[#d8b56f]"
-            />
-            <div className="flex justify-between text-[10px] text-observatory-muted">
-              <span>12h earlier</span>
-              <span>12h later</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setTimeShiftMinutes(0)}
-            disabled={timeShiftMinutes === 0}
-            className="min-h-11 shrink-0 rounded-md border border-observatory-line bg-observatory-950 px-3 py-2 text-xs font-medium text-observatory-gold hover:border-observatory-gold/50 disabled:cursor-default disabled:border-observatory-line/60 disabled:text-observatory-muted disabled:opacity-50"
-          >
-            Now
-          </button>
-        </div>
-      </div>
-
       <div className="space-y-1.5 text-xs text-observatory-muted">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <p>
@@ -756,9 +688,8 @@ export default function SkyView3D({
           </p>
           <p className="tabular-nums">
             {location.latitude.toFixed(2)}°,{" "}
-            {location.longitude.toFixed(2)}° · {scene.stars.length} stars ·{" "}
-            {scene.constellationSegments.length} segments ·{" "}
-            {scene.targets.length} objects
+            {location.longitude.toFixed(2)}° · {stars.length} stars ·{" "}
+            {constellationSegments.length} segments · {targets.length} objects
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

@@ -9,6 +9,12 @@ import {
   getWebGLSupportServerSnapshot,
   subscribeWebGLSupport,
 } from "@/lib/webgl";
+import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import type {
+  SkyConstellationSegment,
+  SkyStar,
+  SkyTarget,
+} from "@/lib/skyScene";
 
 const SkyView3D = dynamic(
   () => import("@/components/sky/SkyView3D"),
@@ -44,12 +50,27 @@ function Sky3DFallback() {
 /**
  * Mounts the Three.js bundle only after the browser has been confirmed to
  * support WebGL, keeping three and React Three Fiber out of other routes.
+ * Scene, time, and selection are owned by the Sky route and passed through.
  */
 export default function Sky3DLoader({
+  previewTime,
+  stars,
+  constellationSegments,
+  targets,
+  horizonSilhouette,
+  selectedTargetId,
+  onSelectTarget,
   onOpenPlanet,
 }: {
+  previewTime: Date;
+  stars: SkyStar[];
+  constellationSegments: SkyConstellationSegment[];
+  targets: SkyTarget[];
+  horizonSilhouette: HorizonSilhouette;
+  selectedTargetId: string | null;
+  onSelectTarget: (id: string | null) => void;
   onOpenPlanet?: (id: string) => void;
-} = {}) {
+}) {
   const support = useSyncExternalStore(
     subscribeWebGLSupport,
     getWebGLSupport,
@@ -68,5 +89,16 @@ export default function Sky3DLoader({
     return <Sky3DFallback />;
   }
 
-  return <SkyView3D onOpenPlanet={onOpenPlanet} />;
+  return (
+    <SkyView3D
+      previewTime={previewTime}
+      stars={stars}
+      constellationSegments={constellationSegments}
+      targets={targets}
+      horizonSilhouette={horizonSilhouette}
+      selectedTargetId={selectedTargetId}
+      onSelectTarget={onSelectTarget}
+      onOpenPlanet={onOpenPlanet}
+    />
+  );
 }

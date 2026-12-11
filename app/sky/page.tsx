@@ -15,6 +15,13 @@ import {
   evaluateObservingReport,
   type ObservingRecommendation,
 } from "@/lib/recommendations";
+import { getCatalogPositions } from "@/lib/catalogPositions";
+import {
+  buildCatalogTargets,
+  STAR_TARGET_ID_PREFIX,
+} from "@/lib/skyCatalogTargets";
+import { buildSkyScene, type SkyScene } from "@/lib/skyScene";
+import { buildHorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import { buildRecommendationCategories } from "@/lib/recommendationCategories";
 import {
   buildObservingWindows,
@@ -32,11 +39,12 @@ import {
 import TimePreviewControl from "@/components/recommendations/TimePreviewControl";
 import TimeZoneNote from "@/components/TimeZoneNote";
 import { updateUrl, useUrlSearch } from "@/lib/urlState";
+import {
+  shiftSkyTime,
+  SKY_TIME_SHIFT_LIMIT_MINUTES,
+  SKY_TIME_SHIFT_STEP_MINUTES,
+} from "@/lib/skyTime";
 import { PLANETS } from "@/lib/planetaryObservation";
-
-/** How far ahead the preview scrubber reaches, matching the planning sweep. */
-const PREVIEW_MAX_MINUTES = 360;
-const PREVIEW_STEP_MINUTES = 10;
 
 interface SaveControls {
   isSaved: (id: string) => boolean;
@@ -102,6 +110,8 @@ export default function SkyPage() {
   const viewMode: "2d" | "3d" =
     skyParams.get("view") === "3d" ? "3d" : "2d";
   const planetId = skyParams.get("planet");
+  /** The selected target lives in the URL, so both views read the same one. */
+  const targetParam = skyParams.get("target");
 
   const { toggle: toggleSavedTarget, isSaved } = useSavedTargets();
 
@@ -129,8 +139,7 @@ export default function SkyPage() {
   );
 
   const referenceTime = useMemo(
-    () =>
-      now ? new Date(now.getTime() + previewOffsetMinutes * 60_000) : null,
+    () => (now ? shiftSkyTime(now, previewOffsetMinutes) : null),
     [now, previewOffsetMinutes],
   );
 
@@ -240,31 +249,87 @@ export default function SkyPage() {
       .slice(0, 5);
   }, [report, windows]);
 
-  const skyMapTargets = useMemo(
+  /**
+   * One scene for both views. Catalog targets are positioned on the route, so
+   * the 2D chart and the dome render the same stars, segments, and objects at
+   * the same instant instead of each building its own.
+   */
+  const catalogTargets = useMemo(
     () =>
-      report
-        ? report.recommendations
-            .filter((recommendation) => recommendation.observable)
-            .map((recommendation) => ({
-              id: recommendation.object.id,
-              name: recommendation.object.name,
-              type: recommendation.object.type,
-              altitude: recommendation.object.position.altitude,
-              azimuth: recommendation.object.position.azimuth,
-              score: recommendation.score,
-            }))
+      referenceTime
+        ? buildCatalogTargets({
+            objects: astronomicalObjects,
+            location,
+            date: referenceTime,
+            horizon,
+          })
         : [],
-    [report],
+    [referenceTime, location, horizon],
   );
+
+  const scene = useMemo<SkyScene>(() => {
+    if (!referenceTime) {
+      return { stars: [], constellationSegments: [], targets: [] };
+    }
+
+    return buildSkyScene({
+      location,
+      date: referenceTime,
+      targets: catalogTargets,
+    });
+  }, [referenceTime, location, catalogTargets]);
+
+  /** The measured obstruction boundary, sampled once by the horizon engine. */
+  const horizonSilhouette = useMemo(
+    () => buildHorizonSilhouette(horizon),
+    [horizon],
+  );
+
+  /** Recommendation scores annotate the chart; they never reposition a target. */
+  const chartScene = useMemo<SkyScene>(() => {
+    if (!report) return scene;
+
+    const scoreById = new Map(
+      report.recommendations.map((item) => [item.object.id, item.score]),
+    );
+
+    return {
+      ...scene,
+      targets: scene.targets.map((target) => ({
+        ...target,
+        score: scoreById.get(target.id),
+      })),
+    };
+  }, [scene, report]);
+
+  /** Resolves a `?target=` link, including objects that have already set. */
+  const targetPosition = useMemo(() => {
+    if (!referenceTime || !targetParam) return undefined;
+
+    return getCatalogPositions(
+      [...astronomicalObjects],
+      location,
+      referenceTime,
+    ).find((object) => object.id === targetParam);
+  }, [referenceTime, targetParam, location]);
+
+  const targetIsVisible =
+    !targetParam ||
+    scene.targets.some((target) => target.id === targetParam) ||
+    targetParam.startsWith(STAR_TARGET_ID_PREFIX);
 
   const favorableCount =
     report?.recommendations.filter(
       (recommendation) => recommendation.visibilityStatus === "favorable",
     ).length ?? 0;
 
-  /** View and planet selection stay in the URL so both are shareable. */
+  /** View, planet, and target selection stay in the URL so all are shareable. */
   const changeView = (mode: "2d" | "3d") => {
     updateUrl({ view: mode === "3d" ? "3d" : null });
+  };
+
+  const selectTarget = (id: string | null) => {
+    updateUrl({ target: id });
   };
 
   const openPlanet = (id: string) => {
@@ -276,8 +341,8 @@ export default function SkyPage() {
   };
 
   /**
-   * Switching to the dome from a planet needs both the URL and the mounted
-   * view to change: the dome reads `target` once when it mounts.
+   * Switching to the dome from a planet sets the mode and the selection; the
+   * dome applies a target that arrives while it is already mounted.
    */
   const openPlanetIn3D = (id: string) => {
     updateUrl({ view: "3d", target: id, planet: null });
@@ -358,33 +423,75 @@ export default function SkyPage() {
         </p>
       )}
 
+      {referenceTime && targetParam && !targetIsVisible && (
+        <p
+          role="status"
+          className="rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-xs text-observatory-muted"
+        >
+          {targetPosition ? (
+            <>
+              <span className="font-medium text-observatory-text">
+                {targetPosition.name}
+              </span>{" "}
+              is below the horizon at the preview time (
+              {targetPosition.position.altitude.toFixed(0)}°), so nothing is
+              drawn for it. Move the preview time, or{" "}
+              <Link
+                href={`/objects/${targetPosition.id}`}
+                className="font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
+              >
+                see its next window
+              </Link>
+              .
+            </>
+          ) : (
+            <>No catalog object matches “{targetParam}”.</>
+          )}
+        </p>
+      )}
+
       {viewMode === "2d" ? (
         <section className="space-y-2" aria-label="Sky chart">
           {referenceTime ? (
             <SkyMap
-              targets={skyMapTargets}
-              location={location}
-              date={referenceTime}
+              scene={chartScene}
+              horizonSilhouette={horizonSilhouette}
+              selectedId={targetParam}
+              onSelect={selectTarget}
             />
           ) : (
             <div className="flex h-80 items-center justify-center rounded-xl border border-observatory-line text-sm text-observatory-muted">
               Calculating the current sky…
             </div>
           )}
-
-          {referenceTime && (
-            <TimePreviewControl
-              referenceTime={referenceTime}
-              offsetMinutes={previewOffsetMinutes}
-              maxMinutes={PREVIEW_MAX_MINUTES}
-              stepMinutes={PREVIEW_STEP_MINUTES}
-              onChange={setPreviewOffsetMinutes}
-              onReset={() => setPreviewOffsetMinutes(0)}
-            />
-          )}
         </section>
+      ) : referenceTime ? (
+        <Sky3DLoader
+          previewTime={referenceTime}
+          stars={scene.stars}
+          constellationSegments={scene.constellationSegments}
+          targets={scene.targets}
+          horizonSilhouette={horizonSilhouette}
+          selectedTargetId={targetParam}
+          onSelectTarget={selectTarget}
+          onOpenPlanet={openPlanet}
+        />
       ) : (
-        <Sky3DLoader onOpenPlanet={openPlanet} />
+        <div className="flex h-80 items-center justify-center rounded-xl border border-observatory-line text-sm text-observatory-muted">
+          Calculating the current sky…
+        </div>
+      )}
+
+      {referenceTime && (
+        <TimePreviewControl
+          referenceTime={referenceTime}
+          offsetMinutes={previewOffsetMinutes}
+          minMinutes={-SKY_TIME_SHIFT_LIMIT_MINUTES}
+          maxMinutes={SKY_TIME_SHIFT_LIMIT_MINUTES}
+          stepMinutes={SKY_TIME_SHIFT_STEP_MINUTES}
+          onChange={setPreviewOffsetMinutes}
+          onReset={() => setPreviewOffsetMinutes(0)}
+        />
       )}
 
       <section aria-label="Planets" className="space-y-2">
