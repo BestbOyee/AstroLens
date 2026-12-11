@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import type { SkyScene, SkyTarget } from "@/lib/skyScene";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import {
   STAR_TARGET_ID_PREFIX,
   starTargetId,
@@ -19,6 +20,10 @@ type SkyMapProps = {
   starTargets: SkyTarget[];
   /** The measured obstruction boundary, from the same horizon engine. */
   horizonSilhouette: HorizonSilhouette;
+  /** The selected target's forward path, sampled by the route. */
+  targetPath?: SkyTargetPath | null;
+  /** One-line set or obstruction time for the selected target. */
+  pathDescription?: string | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   /** The dome centres the selected object; the chart only links to it. */
@@ -47,6 +52,8 @@ export default function SkyMap({
   scene,
   starTargets,
   horizonSilhouette,
+  targetPath,
+  pathDescription,
   selectedId,
   onSelect,
   onOpenIn3D,
@@ -149,6 +156,35 @@ export default function SkyMap({
 
     return { path: `${path} Z`, edges, measured };
   }, [horizonSilhouette]);
+
+  /**
+   * The path is projected with the same function as the markers. Samples below
+   * the horizon fall outside the disc and the clip path cuts them, so the arc
+   * stops at the rim instead of claiming sky the observer cannot see.
+   */
+  const pathShape = useMemo(() => {
+    if (!targetPath || targetPath.samples.length < 2) return null;
+
+    const points = targetPath.samples.map((sample) =>
+      project(sample.altitude, sample.azimuth),
+    );
+    const hourly = targetPath.samples.filter(
+      (sample) =>
+        sample.minutesFromNow > 0 &&
+        sample.minutesFromNow % 60 === 0 &&
+        sample.altitude > 0,
+    );
+
+    return {
+      points: points
+        .map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`)
+        .join(" "),
+      hourly: hourly.map((sample) => ({
+        ...project(sample.altitude, sample.azimuth),
+        minutes: sample.minutesFromNow,
+      })),
+    };
+  }, [targetPath]);
 
   const horizonSources = new Set(
     horizonSilhouette.samples.map((sample) => sample.source),
@@ -344,6 +380,34 @@ export default function SkyMap({
               })}
 
             {/*
+             * Where the selected target is heading. Drawn under the
+             * obstruction so the band still hides what the terrain hides.
+             */}
+            {pathShape && (
+              <g aria-label="Selected target path for the next four hours">
+                <polyline
+                  points={pathShape.points}
+                  fill="none"
+                  stroke="#d8b56f"
+                  strokeWidth="1.3"
+                  strokeDasharray="3 6"
+                  strokeLinecap="round"
+                  opacity="0.6"
+                />
+                {pathShape.hourly.map((point) => (
+                  <circle
+                    key={`path-${point.minutes}`}
+                    cx={point.x}
+                    cy={point.y}
+                    r="2.1"
+                    fill="#d8b56f"
+                    opacity="0.75"
+                  />
+                ))}
+              </g>
+            )}
+
+            {/*
              * Measured obstruction: the fill hides sky the terrain hides, and
              * the edge changes colour where the altitude is inferred rather
              * than recorded.
@@ -485,6 +549,12 @@ export default function SkyMap({
             <span className="h-px w-4 bg-blue-300" />
             Constellation line
           </span>
+          {pathShape && (
+            <span className="flex items-center gap-2">
+              <span className="h-px w-4 border-t border-dashed border-[#d8b56f]" />
+              Selected target, next {targetPath?.hours} h
+            </span>
+          )}
         </div>
 
         {horizonShape && (
@@ -591,6 +661,12 @@ export default function SkyMap({
                 </p>
               </div>
             </div>
+
+            {pathDescription && (
+              <p className="mt-3 text-[11px] leading-4 text-observatory-muted">
+                {pathDescription}
+              </p>
+            )}
 
             <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-observatory-line/60 pt-3 text-xs">
               {selected.type === "planet" && onOpenPlanet && (

@@ -16,7 +16,11 @@ import {
   evaluateObservingReport,
   type ObservingRecommendation,
 } from "@/lib/recommendations";
-import { getCatalogPositions } from "@/lib/catalogPositions";
+import {
+  getCatalogPositions,
+  getPositionedCatalogObject,
+} from "@/lib/catalogPositions";
+import { getDeepSkyPosition } from "@/lib/astronomy";
 import {
   buildCatalogTargets,
   buildStarTargets,
@@ -25,6 +29,10 @@ import {
 } from "@/lib/skyCatalogTargets";
 import { buildSkyScene, type SkyScene } from "@/lib/skyScene";
 import { buildHorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import {
+  buildSkyTargetPath,
+  describeSkyTargetPath,
+} from "@/lib/skyTargetPath";
 import { buildRecommendationCategories } from "@/lib/recommendationCategories";
 import {
   buildObservingWindows,
@@ -342,6 +350,45 @@ export default function SkyPage() {
         )
       : undefined;
 
+  /**
+   * The selected target's next four hours, sampled by the same position
+   * function that placed its marker. The chart and the dome draw it as a
+   * dotted arc, so "can I still see it?" does not require moving the preview.
+   */
+  const selectedPath = useMemo(() => {
+    if (!referenceTime || !targetParam || !targetIsVisible) return null;
+
+    const star = CATALOG_STARS.find(
+      (entry) => starTargetId(entry.name) === targetParam,
+    );
+    const object = star
+      ? undefined
+      : astronomicalObjects.find((entry) => entry.id === targetParam);
+
+    if (!star && !object) return null;
+
+    const positionAt = star
+      ? (date: Date) =>
+          getDeepSkyPosition(
+            star.rightAscension,
+            star.declination,
+            location,
+            date,
+          )
+      : (date: Date) =>
+          getPositionedCatalogObject(object!, location, date)?.position ?? {
+            altitude: Number.NaN,
+            azimuth: Number.NaN,
+          };
+
+    return buildSkyTargetPath({ positionAt, date: referenceTime, horizon });
+  }, [referenceTime, targetParam, targetIsVisible, location, horizon]);
+
+  const pathDescription =
+    selectedPath && referenceTime
+      ? describeSkyTargetPath(selectedPath, referenceTime)
+      : null;
+
   const favorableCount =
     report?.recommendations.filter(
       (recommendation) => recommendation.visibilityStatus === "favorable",
@@ -489,6 +536,8 @@ export default function SkyPage() {
               scene={chartScene}
               starTargets={starTargets}
               horizonSilhouette={horizonSilhouette}
+              targetPath={selectedPath}
+              pathDescription={pathDescription}
               selectedId={targetParam}
               onSelect={selectTarget}
               onOpenIn3D={(id) => updateUrl({ view: "3d", target: id })}
@@ -511,6 +560,8 @@ export default function SkyPage() {
           targets={scene.targets}
           starTargets={starTargets}
           horizonSilhouette={horizonSilhouette}
+          targetPath={selectedPath}
+          pathDescription={pathDescription}
           selectedTargetId={targetParam}
           onSelectTarget={selectTarget}
           onOpenPlanet={openPlanet}

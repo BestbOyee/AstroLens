@@ -20,6 +20,7 @@ import {
 import type { SkyConstellationSegment, SkyStar, SkyTarget } from "@/lib/skyScene";
 import { buildPhasePath } from "@/lib/planetaryObservation";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import { HORIZON_SOURCE_COLORS } from "@/components/sky/horizonSources";
 
 export const SKY_DOME_RADIUS = 100;
@@ -29,6 +30,7 @@ const CONSTELLATION_RADIUS = SKY_DOME_RADIUS * 0.955;
 const STAR_LABEL_RADIUS = SKY_DOME_RADIUS * 0.95;
 const TARGET_RADIUS = SKY_DOME_RADIUS * 0.965;
 const TARGET_LABEL_RADIUS = SKY_DOME_RADIUS * 0.94;
+const TARGET_PATH_RADIUS = SKY_DOME_RADIUS * 0.96;
 const HORIZON_SILHOUETTE_RADIUS = SKY_DOME_RADIUS * 0.99;
 const HORIZON_EDGE_RADIUS = SKY_DOME_RADIUS * 0.991;
 const SKY_GRID_RADIUS = SKY_DOME_RADIUS * 0.999;
@@ -65,6 +67,7 @@ interface SkyScene3DProps extends CameraOrientationProps {
   constellationSegments: SkyConstellationSegment[];
   targets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
+  targetPath: SkyTargetPath | null;
   constellationLabels: ConstellationLabel[];
   showGrid: boolean;
   showStarNames: boolean;
@@ -891,6 +894,87 @@ function ConstellationLines({
   );
 }
 
+/**
+ * The selected target's forward path as a faint arc, with a dot per hour.
+ * The samples are already alt/az from the route; this only projects them.
+ */
+function TargetPathLine({ path }: { path: SkyTargetPath | null }) {
+  const geometry = useMemo(() => {
+    const samples = (path?.samples ?? []).filter(
+      (sample) => sample.altitude > 0,
+    );
+
+    if (samples.length < 2) return null;
+
+    const points = samples.map((sample) =>
+      horizonToVector(sample.altitude, sample.azimuth, TARGET_PATH_RADIUS),
+    );
+    const segments = new Float32Array((points.length - 1) * 6);
+    const markers: number[] = [];
+
+    for (let index = 1; index < points.length; index++) {
+      const offset = (index - 1) * 6;
+
+      segments[offset] = points[index - 1].x;
+      segments[offset + 1] = points[index - 1].y;
+      segments[offset + 2] = points[index - 1].z;
+      segments[offset + 3] = points[index].x;
+      segments[offset + 4] = points[index].y;
+      segments[offset + 5] = points[index].z;
+    }
+
+    samples.forEach((sample, index) => {
+      if (sample.minutesFromNow > 0 && sample.minutesFromNow % 60 === 0) {
+        markers.push(points[index].x, points[index].y, points[index].z);
+      }
+    });
+
+    return { segments, markers: new Float32Array(markers) };
+  }, [path]);
+
+  if (!geometry) return null;
+
+  return (
+    <>
+      <lineSegments renderOrder={1}>
+        <bufferGeometry>
+          <bufferAttribute
+            attach="attributes-position"
+            args={[geometry.segments, 3]}
+          />
+        </bufferGeometry>
+        <lineBasicMaterial
+          color="#d8b56f"
+          transparent
+          opacity={0.45}
+          depthTest={false}
+          depthWrite={false}
+        />
+      </lineSegments>
+
+      {geometry.markers.length > 0 && (
+        <points renderOrder={1}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[geometry.markers, 3]}
+            />
+          </bufferGeometry>
+          <pointsMaterial
+            color="#d8b56f"
+            size={2.5}
+            sizeAttenuation={false}
+            transparent
+            opacity={0.85}
+            depthTest={false}
+            depthWrite={false}
+          />
+        </points>
+      )}
+    </>
+  );
+}
+
 const targetLabelTextures = new Map<string, LabelTexture>();
 
 function getTargetLabelTexture(name: string): LabelTexture {
@@ -1347,6 +1431,7 @@ export default function SkyScene3D({
   constellationSegments,
   targets,
   horizonSilhouette,
+  targetPath,
   constellationLabels,
   showGrid,
   showStarNames,
@@ -1375,6 +1460,7 @@ export default function SkyScene3D({
           fov={fov}
         />
       )}
+      <TargetPathLine path={targetPath} />
       <HorizonSilhouetteMesh silhouette={horizonSilhouette} />
       <TargetField
         targets={targets}

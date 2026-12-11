@@ -10,6 +10,7 @@ import {
   subscribeWebGLSupport,
 } from "@/lib/webgl";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import type {
   SkyConstellationSegment,
   SkyStar,
@@ -59,6 +60,8 @@ export default function Sky3DLoader({
   targets,
   starTargets,
   horizonSilhouette,
+  targetPath,
+  pathDescription,
   selectedTargetId,
   onSelectTarget,
   onOpenPlanet,
@@ -70,6 +73,8 @@ export default function Sky3DLoader({
   /** Built from the shared scene by the route, so both views share one list. */
   starTargets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
+  targetPath: SkyTargetPath | null;
+  pathDescription?: string | null;
   selectedTargetId: string | null;
   onSelectTarget: (id: string | null) => void;
   onOpenPlanet?: (id: string) => void;
@@ -100,6 +105,8 @@ export default function Sky3DLoader({
       targets={targets}
       starTargets={starTargets}
       horizonSilhouette={horizonSilhouette}
+      targetPath={targetPath}
+      pathDescription={pathDescription}
       selectedTargetId={selectedTargetId}
       onSelectTarget={onSelectTarget}
       onOpenPlanet={onOpenPlanet}

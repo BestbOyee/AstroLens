@@ -9,6 +9,7 @@ import { CONSTELLATIONS } from "@/data/stars";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { buildConstellationLabels } from "@/lib/constellationLabels";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
+import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import {
   clampViewPitch,
   compassLabel,
@@ -102,6 +103,8 @@ export default function SkyView3D({
   targets,
   starTargets,
   horizonSilhouette,
+  targetPath,
+  pathDescription,
   selectedTargetId,
   onSelectTarget,
   onOpenPlanet,
@@ -112,6 +115,10 @@ export default function SkyView3D({
   targets: SkyTarget[];
   starTargets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
+  /** Built by the route from the same position engine as the markers. */
+  targetPath: SkyTargetPath | null;
+  /** One-line set or obstruction time for the selected target. */
+  pathDescription?: string | null;
   selectedTargetId: string | null;
   onSelectTarget: (id: string | null) => void;
   /** Opens the planet sheet on the Sky route; the 3D card cannot own it. */
@@ -442,6 +449,7 @@ export default function SkyView3D({
             constellationSegments={constellationSegments}
             targets={targets}
             horizonSilhouette={horizonSilhouette}
+            targetPath={targetPath}
             constellationLabels={constellationLabels}
             showGrid={showGrid}
             showStarNames={showStarNames}
@@ -508,6 +516,12 @@ export default function SkyView3D({
                 </dd>
               </div>
             </dl>
+
+            {pathDescription && (
+              <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
+                {pathDescription}
+              </p>
+            )}
 
             {selectedTarget.phaseFraction !== undefined && (
               <>
@@ -698,6 +712,12 @@ export default function SkyView3D({
             Blocked by your measured horizon
             {blockedCount > 0 ? ` (${blockedCount})` : ""}
           </span>
+          {targetPath && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-px w-4 border-t border-dashed border-[#d8b56f]" />
+              Selected target&apos;s next {targetPath.hours} h
+            </span>
+          )}
           <span>Marker shape identifies object type; tap a marker or named star for details</span>
         </div>
 
