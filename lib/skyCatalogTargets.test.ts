@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { astronomicalObjects } from "@/data/objects";
 import { getCatalogPositions } from "@/lib/catalogPositions";
+import { getMoonConditions } from "@/lib/observingConditions";
 import {
   buildCatalogTargets,
   buildStarTargets,
@@ -102,26 +103,39 @@ describe("buildCatalogTargets", () => {
     expect(targets.every((target) => target.blocked === false)).toBe(true);
   });
 
-  it("attaches current phase and angular size to planets only", () => {
+  it("attaches current phase and angular size to planets and the Moon", () => {
     const targets = buildCatalogTargets({
       objects: astronomicalObjects,
       location,
       date: winterNight,
       horizon: { points: [] },
     });
-    const planets = targets.filter((target) => target.type === "planet");
+    const litBodies = targets.filter(
+      (target) => target.type === "planet" || target.type === "moon",
+    );
+    const moon = targets.find((target) => target.id === "moon");
+    const moonConditions = getMoonConditions(location, winterNight);
 
-    expect(planets.length).toBeGreaterThan(0);
+    expect(litBodies.length).toBeGreaterThan(0);
+    expect(moon).toBeDefined();
 
-    for (const planet of planets) {
-      expect(planet.angularDiameterArcsec).toBeGreaterThan(0);
-      expect(planet.phaseFraction).toBeGreaterThanOrEqual(0);
-      expect(planet.phaseFraction).toBeLessThanOrEqual(1);
-      expect(planet.phaseName?.length).toBeGreaterThan(0);
-      expect(["left", "right"]).toContain(planet.phaseLitSide);
+    for (const body of litBodies) {
+      expect(body.angularDiameterArcsec).toBeGreaterThan(0);
+      expect(body.phaseFraction).toBeGreaterThanOrEqual(0);
+      expect(body.phaseFraction).toBeLessThanOrEqual(1);
+      expect(body.phaseName?.length).toBeGreaterThan(0);
+      expect(["left", "right"]).toContain(body.phaseLitSide);
     }
 
-    for (const target of targets.filter((entry) => entry.type !== "planet")) {
+    expect(moon!.phaseFraction).toBeCloseTo(moonConditions.illumination, 10);
+    expect(moon!.phaseName).toBe(moonConditions.phase);
+    expect(moon!.phaseLitSide).toBe("right");
+    expect(moon!.angularDiameterArcsec).toBeGreaterThan(1600);
+    expect(moon!.angularDiameterArcsec).toBeLessThan(2040);
+
+    for (const target of targets.filter(
+      (entry) => entry.type !== "planet" && entry.type !== "moon",
+    )) {
       expect(target.phaseFraction).toBeUndefined();
       expect(target.angularDiameterArcsec).toBeUndefined();
     }

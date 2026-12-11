@@ -1046,7 +1046,12 @@ function getPlanetDiscTexture(
   const context = canvas.getContext("2d")!;
   context.beginPath();
   context.arc(64, 64, 50, 0, Math.PI * 2);
-  context.fillStyle = "rgba(8, 15, 26, 0.96)";
+  // The Moon's unlit limb keeps a faint earthshine fill so the disc reads
+  // against the night sky instead of disappearing to black.
+  context.fillStyle =
+    planetId === "moon"
+      ? "rgba(150, 166, 186, 0.28)"
+      : "rgba(8, 15, 26, 0.96)";
   context.fill();
 
   context.save();
@@ -1088,7 +1093,21 @@ function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
   context.lineCap = "round";
   context.lineJoin = "round";
 
-  if (type === "planet") {
+  if (type === "sun") {
+    context.beginPath();
+    context.arc(32, 32, 12, 0, Math.PI * 2);
+    context.fill();
+    context.lineWidth = 3;
+
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (index * Math.PI) / 4;
+
+      context.beginPath();
+      context.moveTo(32 + Math.cos(angle) * 18, 32 + Math.sin(angle) * 18);
+      context.lineTo(32 + Math.cos(angle) * 25, 32 + Math.sin(angle) * 25);
+      context.stroke();
+    }
+  } else if (type === "planet") {
     context.beginPath();
     context.arc(32, 32, 17, 0, Math.PI * 2);
     context.stroke();
@@ -1199,14 +1218,20 @@ function TargetField({
           target.azimuth,
           TARGET_RADIUS,
         );
+        const isSun = target.id === "sun";
         const label = horizonToVector(
-          Math.min(90, target.altitude + 3.5),
+          Math.min(90, target.altitude + (target.type === "moon" ? 5.5 : 3.5)),
           target.azimuth,
           TARGET_LABEL_RADIUS,
         );
+        /** The Moon's disc is drawn in its own pale tint, not the clear green. */
         const color = target.blocked
           ? TARGET_BLOCKED_COLOR
-          : TARGET_CLEAR_COLOR;
+          : isSun
+            ? "#f3d19a"
+            : target.type === "moon"
+              ? "#ece5d3"
+              : TARGET_CLEAR_COLOR;
         const selected = target.id === selectedTargetId;
         const hasDisc =
           target.phaseFraction !== undefined &&
@@ -1215,7 +1240,7 @@ function TargetField({
         // 180° dome. This is a symbol, not a to-scale drawing.
         const discScale = hasDisc
           ? Math.min(
-              2,
+              target.type === "moon" ? 1.7 : 2,
               1 + (target.angularDiameterArcsec ?? 0) / 90,
             )
           : 1;
@@ -1270,7 +1295,7 @@ function TargetField({
                         target.phaseFraction ?? 1,
                         target.phaseLitSide ?? "right",
                       )
-                    : getTargetMarkerTexture(target.type)
+                    : getTargetMarkerTexture(isSun ? "sun" : target.type)
                 }
                 color={color}
                 transparent

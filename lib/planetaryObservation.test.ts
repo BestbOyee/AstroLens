@@ -6,6 +6,7 @@ import {
   buildPhasePath,
   buildPlanetaryEquipmentAdvice,
   getAngularDiameterArcsec,
+  getMoonDiscSummary,
   getNextPlanetaryEvent,
   getPhaseName,
   getPlanetDiscSummary,
@@ -123,6 +124,33 @@ describe("getPlanetDiscSummary", () => {
 
   it("returns null for a non-planet id", () => {
     expect(getPlanetDiscSummary("andromeda", WHEN)).toBeNull();
+  });
+});
+
+describe("getMoonDiscSummary", () => {
+  it("uses the real lunar phase and apparent size", () => {
+    const summary = getMoonDiscSummary(
+      NYC,
+      new Date("2026-12-12T03:00:00Z"),
+    );
+
+    expect(summary.phaseFraction).toBeCloseTo(0.084, 2);
+    expect(summary.phaseName).toBe("Waxing Crescent");
+    expect(summary.litSide).toBe("right");
+    // The Moon spans roughly 29–34 arcminutes across a lunation.
+    expect(summary.angularDiameterArcsec).toBeGreaterThan(1600);
+    expect(summary.angularDiameterArcsec).toBeLessThan(2040);
+  });
+
+  it("lights the opposite limb after full moon", () => {
+    const summary = getMoonDiscSummary(
+      NYC,
+      new Date("2026-12-28T03:00:00Z"),
+    );
+
+    expect(summary.phaseFraction).toBeGreaterThan(0.5);
+    expect(summary.phaseName).toBe("Waning Gibbous");
+    expect(summary.litSide).toBe("left");
   });
 });
 

@@ -540,10 +540,12 @@ export default function SkyView3D({
                   </div>
                 </dl>
 
-                <PlanetEventNote
-                  planetId={selectedTarget.id}
-                  previewTimeMs={previewTime.getTime()}
-                />
+                {selectedTarget.type === "planet" && (
+                  <PlanetEventNote
+                    planetId={selectedTarget.id}
+                    previewTimeMs={previewTime.getTime()}
+                  />
+                )}
 
                 <p className="mt-1 text-[10px] leading-4 text-observatory-muted">
                   Disc size is exaggerated so the phase is visible on the whole
@@ -572,7 +574,7 @@ export default function SkyView3D({
                 >
                   Center
                 </button>
-                {selectedTarget.phaseFraction !== undefined && onOpenPlanet && (
+                {selectedTarget.type === "planet" && onOpenPlanet && (
                   <button
                     type="button"
                     onClick={() => onOpenPlanet(selectedTarget.id)}

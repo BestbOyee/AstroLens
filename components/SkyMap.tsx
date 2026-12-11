@@ -11,6 +11,7 @@ import {
   STAR_TARGET_ID_PREFIX,
   starTargetId,
 } from "@/lib/skyCatalogTargets";
+import { buildPhasePath } from "@/lib/planetaryObservation";
 import { HORIZON_SOURCE_COLORS } from "@/components/sky/horizonSources";
 
 type SkyMapProps = {
@@ -36,6 +37,24 @@ const CENTER = SIZE / 2;
 const RADIUS = 250;
 /** Half of a 44 px touch target, in CSS pixels, for nearest-star taps. */
 const NEAREST_STAR_TOUCH_PX = 22;
+/** The Moon's drawn radius in chart units; the apparent size is symbolic. */
+const MOON_DISC_RADIUS = 8.5;
+
+/** Maps the 0–100 phase path onto the disc at a projected point. */
+function moonDiscTransform(point: { x: number; y: number }): string {
+  const scale = (MOON_DISC_RADIUS * 2) / 100;
+
+  return `translate(${(point.x - MOON_DISC_RADIUS).toFixed(2)} ${(
+    point.y - MOON_DISC_RADIUS
+  ).toFixed(2)}) scale(${scale.toFixed(4)})`;
+}
+
+/** Arcseconds for planets, arcminutes for the Moon, both to one decimal. */
+function formatDiscSize(arcsec: number): string {
+  return arcsec >= 600
+    ? `${(arcsec / 60).toFixed(1)}′`
+    : `${arcsec.toFixed(1)}″`;
+}
 
 function project(altitude: number, azimuth: number) {
   // Azimuthal equidistant projection, centered on the zenith.
@@ -447,6 +466,10 @@ export default function SkyMap({
             {visibleTargets.map((target) => {
               const point = project(target.altitude, target.azimuth);
               const isSelected = target.id === selectedId;
+              /** The Moon and Sun are drawn as themselves, not as markers. */
+              const isMoon = target.type === "moon";
+              const isSun = target.id === "sun";
+              const labelOffset = isMoon || isSun ? 14 : 9;
 
               return (
                 <g
@@ -467,29 +490,113 @@ export default function SkyMap({
                   <circle
                     cx={point.x}
                     cy={point.y}
-                    r="12"
+                    r={isMoon || isSun ? 14 : 12}
                     fill="transparent"
                   />
-                  <circle
-                    cx={point.x}
-                    cy={point.y}
-                    r={isSelected ? 8 : 5}
-                    fill={target.blocked ? "#cf9b9b" : "#38bdf8"}
-                    fillOpacity="0.22"
-                    stroke={target.blocked ? "#cf9b9b" : "#38bdf8"}
-                    strokeWidth="1.5"
-                  />
-                  <circle
-                    cx={point.x}
-                    cy={point.y}
-                    r="2"
-                    fill="#ffffff"
-                  />
+                  {isMoon && target.phaseFraction !== undefined ? (
+                    <>
+                      <g
+                        transform={moonDiscTransform(point)}
+                        role="img"
+                        aria-label={`${target.name}, ${(
+                          target.phaseFraction * 100
+                        ).toFixed(0)}% illuminated`}
+                      >
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r="50"
+                          fill="#162030"
+                          stroke={target.blocked ? "#cf9b9b" : "#9aa6b4"}
+                          strokeWidth="2"
+                        />
+                        <path
+                          d={buildPhasePath(
+                            target.phaseFraction,
+                            target.phaseLitSide ?? "right",
+                          )}
+                          fill={target.blocked ? "#cf9b9b" : "#efe8d6"}
+                        />
+                      </g>
+                      {isSelected && (
+                        <circle
+                          cx={point.x}
+                          cy={point.y}
+                          r={MOON_DISC_RADIUS + 4}
+                          fill="none"
+                          stroke="#d8b56f"
+                          strokeWidth="1.4"
+                        />
+                      )}
+                    </>
+                  ) : isSun ? (
+                    <g role="img" aria-label={target.name}>
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="14"
+                        fill="#f3d19a"
+                        opacity="0.16"
+                        filter="url(#star-glow)"
+                      />
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="10"
+                        fill="none"
+                        stroke="#f3d19a"
+                        strokeWidth="1"
+                        opacity="0.55"
+                      />
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="7"
+                        fill="#f6dfb4"
+                      />
+                      {isSelected && (
+                        <circle
+                          cx={point.x}
+                          cy={point.y}
+                          r="14.5"
+                          fill="none"
+                          stroke="#d8b56f"
+                          strokeWidth="1.4"
+                        />
+                      )}
+                    </g>
+                  ) : (
+                    <>
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r={isSelected ? 8 : 5}
+                        fill={target.blocked ? "#cf9b9b" : "#38bdf8"}
+                        fillOpacity="0.22"
+                        stroke={target.blocked ? "#cf9b9b" : "#38bdf8"}
+                        strokeWidth="1.5"
+                      />
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="2"
+                        fill="#ffffff"
+                      />
+                    </>
+                  )}
                   <text
-                    x={point.x + 9}
-                    y={point.y - 9}
+                    x={point.x + labelOffset}
+                    y={point.y - labelOffset}
                     fontSize="11"
-                    fill="#7dd3fc"
+                    fill={
+                      isSelected
+                        ? "#ecd39d"
+                        : isMoon
+                          ? "#eee7d5"
+                          : isSun
+                            ? "#f3d19a"
+                            : "#7dd3fc"
+                    }
                     stroke="#050914"
                     strokeWidth="3"
                     paintOrder="stroke"
@@ -539,6 +646,12 @@ export default function SkyMap({
             <span className="h-2 w-2 rounded-full bg-sky-400" />
             Catalog target
           </span>
+          {visibleTargets.some((target) => target.type === "moon") && (
+            <span className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full border border-observatory-muted bg-[#efe8d6]" />
+              Moon at its current phase
+            </span>
+          )}
           {visibleTargets.some((target) => target.blocked) && (
             <span className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#cf9b9b]" />
@@ -615,6 +728,15 @@ export default function SkyMap({
                 <p className="mt-1 text-sm capitalize text-observatory-muted">
                   {selected.type}
                 </p>
+                {selected.phaseFraction !== undefined && (
+                  <p className="mt-0.5 text-xs text-observatory-muted">
+                    {selected.phaseName ? `${selected.phaseName} · ` : ""}
+                    {(selected.phaseFraction * 100).toFixed(0)}% lit
+                    {selected.angularDiameterArcsec !== undefined
+                      ? ` · ${formatDiscSize(selected.angularDiameterArcsec)} across`
+                      : ""}
+                  </p>
+                )}
                 {selected.blocked ? (
                   <p className="mt-1 text-xs font-medium text-observatory-blocked">
                     Below your measured horizon at this azimuth
@@ -625,6 +747,11 @@ export default function SkyMap({
                       Clear of your measured horizon
                     </p>
                   )
+                )}
+                {selected.id === "sun" && (
+                  <p className="mt-1 text-xs font-medium text-amber-300">
+                    Never look at the Sun without a certified solar filter.
+                  </p>
                 )}
               </div>
               <button

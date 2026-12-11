@@ -9,7 +9,10 @@
 
 import { getCatalogPositions } from "@/lib/catalogPositions";
 import { getHorizonAltitude } from "@/lib/horizon";
-import { getPlanetDiscSummary } from "@/lib/planetaryObservation";
+import {
+  getMoonDiscSummary,
+  getPlanetDiscSummary,
+} from "@/lib/planetaryObservation";
 import type { SkyStar, SkyTarget } from "@/lib/skyScene";
 import type {
   AstronomicalObject,
@@ -85,10 +88,13 @@ export function buildCatalogTargets({
         object.position.altitude <= 90,
     )
     .map((object) => {
+      /** Planets and the Moon both show a real illuminated fraction. */
       const disc =
         object.type === "planet"
           ? getPlanetDiscSummary(object.id, date)
-          : null;
+          : object.type === "moon"
+            ? getMoonDiscSummary(location, date)
+            : null;
 
       return {
         id: object.id,

@@ -74,7 +74,10 @@ export const PLANETS: PlanetDefinition[] = [
   },
 ];
 
-export interface PlanetDiscSummary {
+/**
+ * Phase and size summary shared by the sky views for a phase-lit body.
+ */
+export interface SkyDiscSummary {
   angularDiameterArcsec: number;
   phaseFraction: number;
   phaseName: string;
@@ -88,7 +91,7 @@ export interface PlanetDiscSummary {
 export function getPlanetDiscSummary(
   planetId: string,
   date: Date,
-): PlanetDiscSummary | null {
+): SkyDiscSummary | null {
   const planet = PLANETS.find((entry) => entry.id === planetId);
   if (!planet) return null;
 
@@ -106,6 +109,34 @@ export function getPlanetDiscSummary(
       elongation.visibility,
     ),
     litSide: elongation.visibility === "morning" ? "left" : "right",
+  };
+}
+
+/** Mean lunar radius in kilometres (IAU). */
+const MOON_RADIUS_KM = 1737.4;
+
+/**
+ * The Moon's real phase and apparent size for the sky views. The illuminated
+ * fraction and phase name come from the same lunar conditions as the report,
+ * and the diameter from the geocentric distance. The lit limb is a drawn
+ * convention for a northern, non-mirrored view: waxing (phase angle < 180°)
+ * is lit on the right, waning on the left.
+ */
+export function getMoonDiscSummary(
+  location: ObserverLocation,
+  date: Date,
+): SkyDiscSummary {
+  const moon = getMoonConditions(location, date);
+  const illumination = Astronomy.Illumination(Astronomy.Body.Moon, date);
+
+  return {
+    angularDiameterArcsec: getAngularDiameterArcsec(
+      MOON_RADIUS_KM,
+      illumination.geo_dist,
+    ),
+    phaseFraction: moon.illumination,
+    phaseName: moon.phase,
+    litSide: moon.phaseAngleDegrees < 180 ? "right" : "left",
   };
 }
 
@@ -475,8 +506,8 @@ export function buildPlanetaryEquipmentAdvice(
 }
 
 /**
- * SVG path for the illuminated part of a planet disc, assuming the view is not
- * mirror-reversed. `litSide` is schematic: evening (waxing) planets are drawn
+ * SVG path for the illuminated part of a body's disc, assuming the view is not
+ * mirror-reversed. `litSide` is schematic: evening (waxing) bodies are drawn
  * lit on the right.
  */
 export function buildPhasePath(
