@@ -34,8 +34,13 @@ export const COMPASS_LABELS = [
   "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
 ] as const;
 
-/** Maximum absolute pitch for the look camera; ±90° would make `up` ambiguous. */
-export const MAX_VIEW_PITCH_DEGREES = 85;
+/**
+ * Maximum absolute pitch for the look camera. ±90° is allowed because the
+ * camera quaternion is built from yaw and pitch directly (Ry·Rx), which has a
+ * well-defined up vector at the poles; a lookAt with a fixed up vector does
+ * not.
+ */
+export const MAX_VIEW_PITCH_DEGREES = 90;
 
 export function normalizeAzimuth(value: number): number {
   return ((value % 360) + 360) % 360;

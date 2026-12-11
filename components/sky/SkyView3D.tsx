@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import Link from "next/link";
 
@@ -24,12 +30,37 @@ import type {
 import { getNextPlanetaryEvent } from "@/lib/planetaryObservation";
 
 import SkyObjectFinder from "@/components/sky/SkyObjectFinder";
-import SkyScene3D from "@/components/sky/SkyScene3D";
+import SkyScene3D, {
+  type SkyMotionCamera,
+} from "@/components/sky/SkyScene3D";
+import { useSkyMotion, type SkyMotion } from "@/hooks/useSkyMotion";
 
 const MIN_FOV = 35;
 const MAX_FOV = 95;
 const DEFAULT_FOV = 75;
 const LOOK_SENSITIVITY = 0.16;
+
+/** One honest line about where the heading comes from and what to do about it. */
+function motionNote(motion: SkyMotion): string {
+  switch (motion.status) {
+    case "idle":
+      return "Motion view aims the dome with this phone's compass and tilt. Enabling it asks the browser for orientation permission; the sky works without it.";
+    case "requesting":
+      return "Waiting for the browser's motion permission…";
+    case "active":
+      return motion.source === "relative"
+        ? "Motion tracking · relative heading (this browser reports no compass). Hold the phone north and tap Align north."
+        : "Motion tracking · compass-referenced. Headings can follow magnetic north, so align north if the sky is offset.";
+    case "paused":
+      return "Motion tracking paused while this tab is hidden; the last orientation is held.";
+    case "denied":
+      return "Motion permission was denied. Drag, pinch, and the manual camera controls still work.";
+    case "unavailable":
+      return "No orientation readings are arriving. A phone needs HTTPS, and some desktops have no sensor; manual controls remain available.";
+    case "unsupported":
+      return "This browser does not expose device orientation. Manual controls remain available.";
+  }
+}
 
 function clampFov(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_FOV;
@@ -126,8 +157,47 @@ export default function SkyView3D({
 }) {
   const { location, horizon } = useObservatory();
 
+  const motion = useSkyMotion();
+  const [motionView, setMotionView] = useState<{
+    yaw: number;
+    pitch: number;
+  } | null>(null);
+  const lastMotionViewRef = useRef<{ yaw: number; pitch: number } | null>(
+    null,
+  );
+
+  /** The sensor owns the camera whenever it has readings, including while paused. */
+  const sensorCamera = motion.active;
+
+  const handleMotionView = useCallback(
+    (next: { yaw: number; pitch: number }) => {
+      lastMotionViewRef.current = next;
+
+      // The sensor reports ~10 times a second even when the phone is still.
+      // Re-render only when the displayed whole degree changes.
+      setMotionView((current) =>
+        current &&
+        Math.round(current.yaw) === Math.round(next.yaw) &&
+        Math.round(current.pitch) === Math.round(next.pitch)
+          ? current
+          : next,
+      );
+    },
+    [],
+  );
+
+  const motionCamera = useMemo<SkyMotionCamera>(
+    () => ({
+      target: motion.targetRef,
+      active: sensorCamera,
+      onView: handleMotionView,
+    }),
+    [motion.targetRef, sensorCamera, handleMotionView],
+  );
+
   const [fov, setFov] = useState(DEFAULT_FOV);
   const [showGrid, setShowGrid] = useState(false);
+  const [showHorizon, setShowHorizon] = useState(true);
   const [showStarNames, setShowStarNames] = useState(false);
   const [showConstellationNames, setShowConstellationNames] =
     useState(false);
@@ -174,6 +244,9 @@ export default function SkyView3D({
     manualView && manualView.selection === selectedTargetId
       ? manualView.angles
       : (focusedView ?? defaultView);
+
+  /** What the HUD reports: the smoothed sensor view while motion is on. */
+  const hudView = sensorCamera && motionView ? motionView : view;
 
   const blockedCount = targets.filter((target) => target.blocked).length;
 
@@ -265,6 +338,10 @@ export default function SkyView3D({
       }
       return;
     }
+
+    // Dragging must not fight the sensor; pinch still zooms and taps still
+    // select, but the look direction belongs to the phone in motion mode.
+    if (sensorCamera) return;
 
     if (!lastDragRef.current) return;
 
@@ -362,12 +439,65 @@ export default function SkyView3D({
     });
   };
 
+  /**
+   * Leaving motion keeps the sky where the phone was pointing, so switching to
+   * manual controls never teleports the camera back to the old manual angles.
+   */
+  const leaveMotion = () => {
+    if (!sensorCamera) return;
+
+    const last = lastMotionViewRef.current;
+
+    motion.disable();
+    setMotionView(null);
+
+    if (last) {
+      setManualView({
+        selection: selectedTargetId,
+        angles: {
+          yaw: normalizeAzimuth(last.yaw),
+          pitch: clampViewPitch(last.pitch),
+        },
+      });
+    }
+  };
+
   const turnView = (deltaYaw: number, deltaPitch: number) => {
+    if (sensorCamera) {
+      const base = lastMotionViewRef.current ?? view;
+
+      motion.disable();
+      setMotionView(null);
+      setManualView({
+        selection: selectedTargetId,
+        angles: {
+          yaw: normalizeAzimuth(base.yaw + deltaYaw),
+          pitch: clampViewPitch(base.pitch + deltaPitch),
+        },
+      });
+      return;
+    }
+
     setLook(view.yaw + deltaYaw, view.pitch + deltaPitch);
   };
 
-  const faceNorth = () => setLook(0, 0);
-  const lookUp = () => setLook(view.yaw, 82);
+  const faceNorth = () => {
+    leaveMotion();
+    setLook(0, 0);
+  };
+  const lookUp = () => {
+    leaveMotion();
+    setLook(view.yaw, 90);
+  };
+
+  const toggleMotion = async () => {
+    if (sensorCamera) {
+      leaveMotion();
+      return;
+    }
+
+    await motion.enable();
+  };
 
   const selectTarget = (id: string) => {
     if (dragTravelRef.current > 6) return;
@@ -396,6 +526,7 @@ export default function SkyView3D({
     const target = selectableTargets.find((entry) => entry.id === id);
     if (!target) return;
 
+    leaveMotion();
     setManualView({
       selection: id,
       angles: focusViewOnTarget(target),
@@ -413,7 +544,7 @@ export default function SkyView3D({
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to both sky views."
+        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to both sky views."
         className="relative h-[min(60vh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(68vh,44rem)]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -423,7 +554,9 @@ export default function SkyView3D({
         onKeyDown={handleKeyDown}
       >
         <Canvas
-          frameloop="demand"
+          // Sensor mode needs a continuous loop; manual mode still renders
+          // only when the camera or the scene actually changes.
+          frameloop={motion.status === "active" ? "always" : "demand"}
           dpr={[1, 2]}
           gl={{
             antialias: true,
@@ -445,6 +578,7 @@ export default function SkyView3D({
             yaw={view.yaw}
             pitch={view.pitch}
             fov={fov}
+            motion={motionCamera}
             stars={stars}
             constellationSegments={constellationSegments}
             targets={targets}
@@ -452,6 +586,7 @@ export default function SkyView3D({
             targetPath={targetPath}
             constellationLabels={constellationLabels}
             showGrid={showGrid}
+            showHorizon={showHorizon}
             showStarNames={showStarNames}
             showConstellationNames={showConstellationNames}
             selectedTargetId={selectedTargetId}
@@ -605,13 +740,27 @@ export default function SkyView3D({
               </p>
             </div>
             <p className="mt-0.5 text-lg font-semibold tabular-nums sm:mt-1 sm:text-xl">
-              {Math.round(view.yaw)}°{" "}
-              <span className="text-observatory-gold">
-                {compassLabel(view.yaw)}
-              </span>
+              {Math.abs(hudView.pitch) >= 89.5 ? (
+                <span className="text-observatory-gold">
+                  {hudView.pitch > 0 ? "Zenith" : "Nadir"}
+                </span>
+              ) : (
+                <>
+                  {Math.round(hudView.yaw)}°{" "}
+                  <span className="text-observatory-gold">
+                    {compassLabel(hudView.yaw)}
+                  </span>
+                </>
+              )}
             </p>
             <p className="text-[10px] text-observatory-muted sm:text-[11px]">
-              Pitch {Math.round(view.pitch)}° · FOV {Math.round(fov)}°
+              {Math.abs(hudView.pitch) >= 89.5
+                ? "Pitch ±90°"
+                : `Pitch ${Math.round(hudView.pitch)}°`}{" "}
+              · FOV {Math.round(fov)}° ·{" "}
+              <span className={sensorCamera ? "text-observatory-gold" : ""}>
+                {sensorCamera ? "motion" : "manual"}
+              </span>
             </p>
           </div>
         </div>
@@ -639,6 +788,19 @@ export default function SkyView3D({
             }`}
           >
             Grid
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHorizon((current) => !current)}
+            aria-pressed={showHorizon}
+            title="Show or hide your measured horizon silhouette"
+            className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
+              showHorizon
+                ? "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+                : "border-observatory-line/60 bg-observatory-950 text-observatory-muted/70 hover:border-observatory-accent/60 hover:text-observatory-text"
+            }`}
+          >
+            Horizon
           </button>
           <button
             type="button"
@@ -671,6 +833,19 @@ export default function SkyView3D({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={toggleMotion}
+            aria-pressed={sensorCamera}
+            title="Aim the dome with this phone's compass and tilt, or return to dragging"
+            className={`min-h-11 rounded-md border px-3 py-2 text-xs font-medium ${
+              sensorCamera
+                ? "border-observatory-gold/55 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+            }`}
+          >
+            {sensorCamera ? "Stop motion" : "Enable motion"}
+          </button>
+          <button
+            type="button"
             onClick={faceNorth}
             className="min-h-11 rounded-md border border-observatory-line bg-observatory-900 px-3 py-2 text-xs font-medium text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
           >
@@ -689,8 +864,42 @@ export default function SkyView3D({
       <SkyObjectFinder targets={selectableTargets} onFocus={focusTarget} />
 
       <p className="text-[11px] text-observatory-muted">
-        Drag to look · pinch or scroll to zoom · no auto-rotation
+        {sensorCamera
+          ? "Turn and tilt the phone to look · pinch to zoom · Stop motion returns to dragging"
+          : "Drag to look · pinch or scroll to zoom · no auto-rotation"}
       </p>
+
+      <div className="space-y-1.5 text-[11px] text-observatory-muted">
+        <p aria-live="polite">{motionNote(motion)}</p>
+        {sensorCamera && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={motion.alignNorth}
+              className="min-h-11 rounded-md border border-observatory-line bg-observatory-900 px-3 py-2 text-[11px] font-medium text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+              title="Point the phone north, then tap to make the sky's current heading north"
+            >
+              Align north
+            </button>
+            {motion.alignment !== 0 && (
+              <button
+                type="button"
+                onClick={motion.resetAlignment}
+                className="min-h-11 rounded-md border border-observatory-line bg-observatory-900 px-3 py-2 text-[11px] font-medium text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+              >
+                Reset alignment ({Math.round(motion.alignment)}°)
+              </button>
+            )}
+            {(motion.source === "relative" || motion.alignment !== 0) && (
+              <span>
+                {motion.alignment === 0
+                  ? "Hold the phone north and align before trusting the heading."
+                  : "Sky shifted by your alignment correction."}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="space-y-1.5 text-xs text-observatory-muted">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

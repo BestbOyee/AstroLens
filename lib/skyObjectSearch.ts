@@ -83,8 +83,8 @@ export function searchSkyTargets(
 
 /**
  * Yaw and pitch that place a target at the centre of the dome. Pitch uses the
- * same ±85° clamp as dragging, so a near-zenith object stays reachable without
- * making the camera's up vector ambiguous.
+ * same ±90° clamp as dragging; the camera quaternion stays defined at the
+ * poles, so a zenith target can be centred exactly.
  */
 export function focusViewOnTarget({
   altitude,

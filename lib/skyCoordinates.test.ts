@@ -171,9 +171,11 @@ describe("viewDirection", () => {
 });
 
 describe("clampViewPitch", () => {
-  it("keeps the camera off the exact poles", () => {
+  it("reaches the zenith and nadir without exceeding them", () => {
+    expect(MAX_VIEW_PITCH_DEGREES).toBe(90);
     expect(clampViewPitch(90)).toBe(MAX_VIEW_PITCH_DEGREES);
     expect(clampViewPitch(-90)).toBe(-MAX_VIEW_PITCH_DEGREES);
+    expect(clampViewPitch(120)).toBe(MAX_VIEW_PITCH_DEGREES);
     expect(clampViewPitch(12)).toBe(12);
     expect(clampViewPitch(Number.NaN)).toBe(0);
   });

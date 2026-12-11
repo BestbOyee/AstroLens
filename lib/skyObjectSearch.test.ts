@@ -92,8 +92,9 @@ describe("focusViewOnTarget", () => {
     expect(focusViewOnTarget({ altitude: 10, azimuth: -12 }).yaw).toBe(348);
   });
 
-  it("clamps a near-zenith pitch to the view limit", () => {
-    expect(focusViewOnTarget({ altitude: 88, azimuth: 0 }).pitch).toBe(85);
+  it("centres a near-zenith target without stopping short of it", () => {
+    expect(focusViewOnTarget({ altitude: 88, azimuth: 0 }).pitch).toBe(88);
+    expect(focusViewOnTarget({ altitude: 90, azimuth: 0 }).pitch).toBe(90);
     expect(focusViewOnTarget({ altitude: -5, azimuth: 0 }).pitch).toBe(-5);
   });
 

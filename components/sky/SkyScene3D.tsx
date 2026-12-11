@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { useThree, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { ConstellationLabel } from "@/lib/constellationLabels";
@@ -13,10 +13,13 @@ import {
   starSizePx,
 } from "@/lib/skyLabelMetrics";
 import { selectLabeledStars } from "@/lib/starLabels";
+import { horizonToVector } from "@/lib/skyCoordinates";
 import {
-  horizonToVector,
-  viewDirection,
-} from "@/lib/skyCoordinates";
+  quaternionToView,
+  smoothQuaternion,
+  yawPitchQuaternion,
+  type SkyQuaternion,
+} from "@/lib/skyOrientation";
 import type { SkyConstellationSegment, SkyStar, SkyTarget } from "@/lib/skyScene";
 import { buildPhasePath } from "@/lib/planetaryObservation";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
@@ -60,6 +63,15 @@ interface CameraOrientationProps {
   yaw: number;
   pitch: number;
   fov: number;
+  motion?: SkyMotionCamera;
+}
+
+/** Sensor state handed to the camera; the quaternion is mutated outside React. */
+export interface SkyMotionCamera {
+  target: RefObject<SkyQuaternion | null>;
+  active: boolean;
+  /** Smoothing readout, called a few times a second rather than per frame. */
+  onView?: (view: { yaw: number; pitch: number }) => void;
 }
 
 interface SkyScene3DProps extends CameraOrientationProps {
@@ -70,6 +82,7 @@ interface SkyScene3DProps extends CameraOrientationProps {
   targetPath: SkyTargetPath | null;
   constellationLabels: ConstellationLabel[];
   showGrid: boolean;
+  showHorizon: boolean;
   showStarNames: boolean;
   showConstellationNames: boolean;
   selectedTargetId: string | null;
@@ -1387,11 +1400,17 @@ function CardinalLabels({ fov }: { fov: number }) {
 }
 
 /**
- * Camera orientation is declarative: the look direction is converted to a
- * rotation matrix for the camera's −Z axis and handed to the camera. Nothing
- * mutates the Three camera object from React code.
+ * Camera orientation is declarative: yaw and pitch become a quaternion for
+ * the camera's −Z axis. In motion mode a sensor quaternion replaces those
+ * angles, and this component smooths toward it once per frame without a React
+ * render. Only the small HUD readout is pushed back into React, at ~10 Hz.
  */
-function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
+function CameraOrientation({
+  yaw,
+  pitch,
+  fov,
+  motion,
+}: CameraOrientationProps) {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null);
   const activeCamera = useThree((state) => state.camera);
   const set = useThree((state) => state.set);
@@ -1402,22 +1421,74 @@ function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
   // canvas shape, which stretches the whole dome on a wide screen.
   const aspect = size.height > 0 ? size.width / size.height : 1;
 
-  const quaternion = useMemo(() => {
-    const direction = viewDirection(yaw, pitch);
-    const matrix = new THREE.Matrix4().lookAt(
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(direction.x, direction.y, direction.z),
-      new THREE.Vector3(0, 1, 0),
-    );
+  const manualQuaternion = useMemo(
+    () => yawPitchQuaternion(yaw, pitch),
+    [yaw, pitch],
+  );
 
-    return new THREE.Quaternion().setFromRotationMatrix(matrix);
-  }, [yaw, pitch]);
+  const motionActive = motion?.active ?? false;
+  const targetRef = motion?.target;
+  const onView = motion?.onView;
+  const onViewRef = useRef(onView);
+
+  useEffect(() => {
+    onViewRef.current = onView;
+  }, [onView]);
+
+  const smoothedRef = useRef<SkyQuaternion>(manualQuaternion);
+  const motionStartedRef = useRef(false);
+  const hudElapsedRef = useRef(0);
+
+  useEffect(() => {
+    if (!motionActive) motionStartedRef.current = false;
+  }, [motionActive]);
+
+  useFrame((_, delta) => {
+    if (!motionActive || !targetRef) return;
+
+    const camera = cameraRef.current;
+    const target = targetRef.current;
+
+    // Permission can be granted before the first sensor reading arrives.
+    if (!camera || !target) return;
+
+    if (!motionStartedRef.current) {
+      // Start from the sensor rather than sweeping across the sky from the
+      // last manual view.
+      smoothedRef.current = target;
+      motionStartedRef.current = true;
+    } else {
+      smoothedRef.current = smoothQuaternion(
+        smoothedRef.current,
+        target,
+        Math.min(delta, 0.25),
+      );
+    }
+
+    const smoothed = smoothedRef.current;
+    camera.quaternion.set(smoothed.x, smoothed.y, smoothed.z, smoothed.w);
+
+    // 10 Hz is fast enough that the readout does not visibly trail the sky,
+    // and slow enough that sensor motion does not re-render the scene.
+    hudElapsedRef.current += delta;
+    if (hudElapsedRef.current >= 0.1) {
+      hudElapsedRef.current = 0;
+      onViewRef.current?.(quaternionToView(smoothed));
+    }
+  });
 
   useEffect(() => {
     const camera = cameraRef.current;
     if (!camera) return;
 
-    camera.quaternion.copy(quaternion);
+    if (!motionActive) {
+      camera.quaternion.set(
+        manualQuaternion.x,
+        manualQuaternion.y,
+        manualQuaternion.z,
+        manualQuaternion.w,
+      );
+    }
 
     if (camera.fov !== fov || camera.aspect !== aspect) {
       camera.fov = fov;
@@ -1431,7 +1502,7 @@ function CameraOrientation({ yaw, pitch, fov }: CameraOrientationProps) {
     }
 
     invalidate();
-  }, [quaternion, fov, aspect, activeCamera, set, invalidate]);
+  }, [manualQuaternion, motionActive, fov, aspect, activeCamera, set, invalidate]);
 
   return (
     <perspectiveCamera
@@ -1452,6 +1523,7 @@ export default function SkyScene3D({
   yaw,
   pitch,
   fov,
+  motion,
   stars,
   constellationSegments,
   targets,
@@ -1459,6 +1531,7 @@ export default function SkyScene3D({
   targetPath,
   constellationLabels,
   showGrid,
+  showHorizon,
   showStarNames,
   showConstellationNames,
   selectedTargetId,
@@ -1467,7 +1540,7 @@ export default function SkyScene3D({
 }: SkyScene3DProps) {
   return (
     <>
-      <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} />
+      <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} motion={motion} />
       <SkyDome />
       {showGrid && <SkyGrid fov={fov} />}
       <ConstellationLines segments={constellationSegments} />
@@ -1486,7 +1559,9 @@ export default function SkyScene3D({
         />
       )}
       <TargetPathLine path={targetPath} />
-      <HorizonSilhouetteMesh silhouette={horizonSilhouette} />
+      {showHorizon && (
+        <HorizonSilhouetteMesh silhouette={horizonSilhouette} />
+      )}
       <TargetField
         targets={targets}
         fov={fov}
