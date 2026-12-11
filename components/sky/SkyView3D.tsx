@@ -415,7 +415,10 @@ export default function SkyView3D({
   // starts with implicit capture on the canvas, and moving capture to this
   // element at the drag threshold fires lostpointercapture. Treating that as
   // a pointer-up ended every touch drag after its first move.
-  /** Arrow keys look around, +/− zoom, so the dome is usable without a mouse. */
+  /**
+   * Arrow keys look around, +/− zoom, and C recentres the selected target, so
+   * the dome is usable without a mouse.
+   */
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? 10 : 3;
 
@@ -439,6 +442,11 @@ export default function SkyView3D({
       case "-":
       case "_":
         setFov((current) => clampFov(current + 5));
+        break;
+      case "c":
+      case "C":
+        if (!selectedTargetId) return;
+        focusTarget(selectedTargetId);
         break;
       default:
         return;
@@ -514,14 +522,8 @@ export default function SkyView3D({
     setLook(view.yaw + deltaYaw, view.pitch + deltaPitch);
   };
 
-  const faceNorth = () => {
-    leaveMotion();
-    setLook(0, 0);
-  };
-  const lookUp = () => {
-    leaveMotion();
-    setLook(view.yaw, 90);
-  };
+  const faceNorth = () => panLook(() => ({ yaw: 0, pitch: 0 }));
+  const lookUp = () => panLook((from) => ({ yaw: from.yaw, pitch: 90 }));
 
   const toggleMotion = async () => {
     if (sensorCamera) {
@@ -561,8 +563,8 @@ export default function SkyView3D({
    * update pins the current angles to the new selection so the selected
    * target's focus view cannot snap the camera before the first frame.
    */
-  const animateToTarget = (
-    selection: string,
+  const animateView = (
+    selection: string | null,
     from: { yaw: number; pitch: number },
     to: { yaw: number; pitch: number },
   ) => {
@@ -622,7 +624,21 @@ export default function SkyView3D({
 
     leaveMotion();
     onSelectTarget(id);
-    animateToTarget(id, from, focusViewOnTarget(target));
+    animateView(id, from, focusViewOnTarget(target));
+  };
+
+  /**
+   * Pans to a look direction without changing the selection, so a reset keeps
+   * the open details card and the selected ring.
+   */
+  const panLook = (resolve: (from: { yaw: number; pitch: number }) => {
+    yaw: number;
+    pitch: number;
+  }) => {
+    const from = sensorCamera ? (lastMotionViewRef.current ?? view) : view;
+
+    leaveMotion();
+    animateView(selectedTargetId, from, resolve(from));
   };
 
   const clearSelection = () => {
@@ -636,7 +652,7 @@ export default function SkyView3D({
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to both sky views."
+        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to both sky views."
         className="relative h-[min(60vh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(68vh,44rem)]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -958,7 +974,7 @@ export default function SkyView3D({
       <p className="text-[11px] text-observatory-muted">
         {sensorCamera
           ? "Turn and tilt the phone to look · pinch to zoom · Stop motion returns to dragging"
-          : "Drag to look · pinch or scroll to zoom · no auto-rotation"}
+          : "Drag to look · pinch or scroll to zoom · arrow keys look · C recentres the selected target"}
       </p>
 
       <div className="space-y-1.5 text-[11px] text-observatory-muted">
