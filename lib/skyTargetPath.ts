@@ -21,6 +21,11 @@ export interface SkyPathSample {
   minutesFromNow: number;
   altitude: number;
   azimuth: number;
+  /**
+   * The measured obstruction at this sample's azimuth, in degrees. Zero means
+   * no obstruction; it is the same profile value that decides `blocked`.
+   */
+  horizonAltitude: number;
   /** True when the measured horizon reaches this sample's altitude. */
   blocked: boolean;
 }
@@ -121,12 +126,14 @@ export function buildSkyTargetPath({
     }
 
     const azimuth = normalizeAzimuth(position.azimuth);
+    const horizonAltitude = getHorizonAltitude(azimuth, horizon);
 
     samples.push({
       minutesFromNow,
       altitude: position.altitude,
       azimuth,
-      blocked: position.altitude <= getHorizonAltitude(azimuth, horizon),
+      horizonAltitude,
+      blocked: position.altitude <= horizonAltitude,
     });
   }
 
@@ -143,8 +150,7 @@ export function buildSkyTargetPath({
    */
   const obscuredInMinutes = firstCrossingMinutes(
     samples,
-    (sample) =>
-      sample.altitude - getHorizonAltitude(sample.azimuth, horizon),
+    (sample) => sample.altitude - sample.horizonAltitude,
   );
   const obscuredInstant = toDate(date, obscuredInMinutes);
   const obstructionAtCrossing = obscuredInstant

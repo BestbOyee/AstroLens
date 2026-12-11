@@ -12,6 +12,7 @@ import {
   starTargetId,
 } from "@/lib/skyCatalogTargets";
 import { buildPhasePath } from "@/lib/planetaryObservation";
+import AltitudeStrip from "@/components/sky/AltitudeStrip";
 import { HORIZON_SOURCE_COLORS } from "@/components/sky/horizonSources";
 
 type SkyMapProps = {
@@ -793,6 +794,10 @@ export default function SkyMap({
               <p className="mt-3 text-[11px] leading-4 text-observatory-muted">
                 {pathDescription}
               </p>
+            )}
+
+            {targetPath && (
+              <AltitudeStrip path={targetPath} targetName={selected.name} />
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-observatory-line/60 pt-3 text-xs">

@@ -76,10 +76,44 @@ describe("buildSkyTargetPath", () => {
       );
       expect(sample.azimuth).toBeGreaterThanOrEqual(0);
       expect(sample.azimuth).toBeLessThan(360);
+      expect(sample.horizonAltitude).toBeCloseTo(
+        getHorizonAltitude(sample.azimuth, WALL_HORIZON),
+        10,
+      );
       expect(sample.blocked).toBe(
         sample.altitude <= getHorizonAltitude(sample.azimuth, WALL_HORIZON),
       );
     });
+  });
+
+  it("carries the measured obstruction altitude along the path", () => {
+    // Readings every 15°, because wider gaps are bounded by the higher
+    // neighbour instead of interpolated and would look constant.
+    const uneven: HorizonProfile = {
+      points: Array.from({ length: 24 }, (_, index) => ({
+        azimuth: index * 15,
+        altitude: 5 + ((index * 7) % 30),
+      })),
+    };
+    const path = buildSkyTargetPath({
+      positionAt: starPosition(VEGA),
+      date: MORNING,
+      horizon: uneven,
+    });
+
+    for (const sample of path.samples) {
+      expect(sample.horizonAltitude).toBeCloseTo(
+        getHorizonAltitude(sample.azimuth, uneven),
+        10,
+      );
+    }
+
+    // The star moves through azimuth, so the obstruction must vary too.
+    expect(new Set(path.samples.map((sample) => sample.horizonAltitude)).size)
+      .toBeGreaterThan(1);
+    expect(path.samples.some((sample) => sample.horizonAltitude > 0)).toBe(
+      true,
+    );
   });
 
   it("places the set time between the two samples that straddle the horizon", () => {
@@ -121,6 +155,10 @@ describe("buildSkyTargetPath", () => {
     expect(path.setsAt).toBeNull();
     expect(path.obscuredAt).toBeNull();
     expect(path.samples.every((sample) => sample.altitude > 0)).toBe(true);
+    // An empty or flat profile is a clear horizon, not missing data.
+    expect(path.samples.every((sample) => sample.horizonAltitude === 0)).toBe(
+      true,
+    );
   });
 
   it("finds when the measured horizon will hide the target", () => {
