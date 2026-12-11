@@ -130,6 +130,38 @@ export function viewDirection(
   return horizonToVector(pitchDegrees, yawDegrees, radius);
 }
 
+/**
+ * Signed shortest turn from one azimuth to another, in [−180°, 180°).
+ * Interpolating with this avoids a full spin when a centring move crosses
+ * north (350° → 10° is a 20° turn, not 340°).
+ */
+export function shortestAzimuthDelta(from: number, to: number): number {
+  return (
+    (((normalizeAzimuth(to) - normalizeAzimuth(from)) % 360) + 540) % 360 - 180
+  );
+}
+
+/**
+ * A point along the shortest look transition between two views. `t` is
+ * clamped to [0, 1]; the pitch is linear, and the caller applies its own
+ * pole limit and easing.
+ */
+export function interpolateViewAngles(
+  from: { yaw: number; pitch: number },
+  to: { yaw: number; pitch: number },
+  t: number,
+): { yaw: number; pitch: number } {
+  const progress = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 0;
+
+  return {
+    yaw: normalizeAzimuth(
+      normalizeAzimuth(from.yaw) +
+        shortestAzimuthDelta(from.yaw, to.yaw) * progress,
+    ),
+    pitch: from.pitch + (to.pitch - from.pitch) * progress,
+  };
+}
+
 export function clampViewPitch(
   value: number,
   limit: number = MAX_VIEW_PITCH_DEGREES,

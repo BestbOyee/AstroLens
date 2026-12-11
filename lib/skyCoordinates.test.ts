@@ -6,6 +6,8 @@ import {
   clampViewPitch,
   compassLabel,
   horizonToVector,
+  interpolateViewAngles,
+  shortestAzimuthDelta,
   vectorToHorizon,
   viewDirection,
 } from "@/lib/skyCoordinates";
@@ -167,6 +169,59 @@ describe("viewDirection", () => {
 
     expect(right.x).toBeGreaterThan(0);
     expect(left.x).toBeLessThan(0);
+  });
+});
+
+describe("shortestAzimuthDelta", () => {
+  it("takes the short way across north and south", () => {
+    expect(shortestAzimuthDelta(350, 10)).toBeCloseTo(20, 8);
+    expect(shortestAzimuthDelta(10, 350)).toBeCloseTo(-20, 8);
+    // A half turn is direction-agnostic; the range keeps −180°.
+    expect(shortestAzimuthDelta(10, 190)).toBeCloseTo(-180, 8);
+    expect(shortestAzimuthDelta(0, 90)).toBeCloseTo(90, 8);
+  });
+
+  it("normalizes both arguments first", () => {
+    expect(shortestAzimuthDelta(-10, 370)).toBeCloseTo(20, 8);
+    expect(shortestAzimuthDelta(720, 0)).toBeCloseTo(0, 8);
+  });
+});
+
+describe("interpolateViewAngles", () => {
+  it("moves along the shortest arc without wrapping the long way", () => {
+    const middle = interpolateViewAngles(
+      { yaw: 350, pitch: 10 },
+      { yaw: 10, pitch: 30 },
+      0.5,
+    );
+
+    expect(middle.yaw).toBeCloseTo(0, 8);
+    expect(middle.pitch).toBeCloseTo(20, 8);
+  });
+
+  it("returns the endpoints exactly", () => {
+    const from = { yaw: 42, pitch: -12 };
+    const to = { yaw: 300, pitch: 64 };
+
+    expect(interpolateViewAngles(from, to, 0)).toEqual(from);
+    expect(interpolateViewAngles(from, to, 1).yaw).toBeCloseTo(300, 8);
+    expect(interpolateViewAngles(from, to, 1).pitch).toBeCloseTo(64, 8);
+  });
+
+  it("clamps a progress value outside 0–1", () => {
+    const from = { yaw: 0, pitch: 0 };
+    const to = { yaw: 90, pitch: 45 };
+
+    expect(interpolateViewAngles(from, to, -3).yaw).toBe(0);
+    expect(interpolateViewAngles(from, to, 4).yaw).toBeCloseTo(90, 8);
+    expect(interpolateViewAngles(from, to, Number.NaN).yaw).toBe(0);
+  });
+
+  it("keeps the destination azimuth normalized", () => {
+    expect(
+      interpolateViewAngles({ yaw: 0, pitch: 0 }, { yaw: 370, pitch: 0 }, 1)
+        .yaw,
+    ).toBeCloseTo(10, 8);
   });
 });
 

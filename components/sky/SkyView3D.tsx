@@ -19,7 +19,9 @@ import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import {
   clampViewPitch,
   compassLabel,
+  interpolateViewAngles,
   normalizeAzimuth,
+  shortestAzimuthDelta,
 } from "@/lib/skyCoordinates";
 import { focusViewOnTarget } from "@/lib/skyObjectSearch";
 import type {
@@ -39,6 +41,15 @@ const MIN_FOV = 35;
 const MAX_FOV = 95;
 const DEFAULT_FOV = 75;
 const LOOK_SENSITIVITY = 0.16;
+
+/** Centring pans this long in degrees per millisecond, within these bounds. */
+const CENTER_DURATION_MIN_MS = 280;
+const CENTER_DURATION_MAX_MS = 700;
+const CENTER_MS_PER_DEGREE = 5;
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
 
 /** One honest line about where the heading comes from and what to do about it. */
 function motionNote(motion: SkyMotion): string {
@@ -164,6 +175,23 @@ export default function SkyView3D({
   } | null>(null);
   const lastMotionViewRef = useRef<{ yaw: number; pitch: number } | null>(
     null,
+  );
+  const viewAnimationRef = useRef<number | null>(null);
+
+  const cancelViewAnimation = useCallback(() => {
+    if (viewAnimationRef.current !== null) {
+      cancelAnimationFrame(viewAnimationRef.current);
+      viewAnimationRef.current = null;
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (viewAnimationRef.current !== null) {
+        cancelAnimationFrame(viewAnimationRef.current);
+      }
+    },
+    [],
   );
 
   /** The sensor owns the camera whenever it has readings, including while paused. */
@@ -345,6 +373,9 @@ export default function SkyView3D({
 
     if (!lastDragRef.current) return;
 
+    // A centring pan must yield to the finger immediately.
+    cancelViewAnimation();
+
     const deltaX = event.clientX - lastDragRef.current.x;
     const deltaY = event.clientY - lastDragRef.current.y;
     dragTravelRef.current += Math.hypot(deltaX, deltaY);
@@ -433,6 +464,7 @@ export default function SkyView3D({
 
   /** Records an absolute look direction for the current selection. */
   const setLook = (yaw: number, pitch: number) => {
+    cancelViewAnimation();
     setManualView({
       selection: selectedTargetId,
       angles: { yaw: normalizeAzimuth(yaw), pitch: clampViewPitch(pitch) },
@@ -466,6 +498,7 @@ export default function SkyView3D({
     if (sensorCamera) {
       const base = lastMotionViewRef.current ?? view;
 
+      cancelViewAnimation();
       motion.disable();
       setMotionView(null);
       setManualView({
@@ -502,6 +535,7 @@ export default function SkyView3D({
   const selectTarget = (id: string) => {
     if (dragTravelRef.current > 6) return;
 
+    cancelViewAnimation();
     setManualView({ selection: id, angles: view });
     onSelectTarget(id);
   };
@@ -517,8 +551,66 @@ export default function SkyView3D({
     const target = starTargets.find((entry) => entry.name === name);
     if (!target || target.blocked) return;
 
+    cancelViewAnimation();
     setManualView({ selection: target.id, angles: view });
     onSelectTarget(target.id);
+  };
+
+  /**
+   * Pans to a new look direction along the shortest arc. The first state
+   * update pins the current angles to the new selection so the selected
+   * target's focus view cannot snap the camera before the first frame.
+   */
+  const animateToTarget = (
+    selection: string,
+    from: { yaw: number; pitch: number },
+    to: { yaw: number; pitch: number },
+  ) => {
+    cancelViewAnimation();
+
+    const destination = {
+      yaw: normalizeAzimuth(to.yaw),
+      pitch: clampViewPitch(to.pitch),
+    };
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+    const distance = Math.hypot(
+      shortestAzimuthDelta(from.yaw, destination.yaw),
+      destination.pitch - from.pitch,
+    );
+
+    setManualView({ selection, angles: from });
+
+    if (reducedMotion || distance < 0.75) {
+      setManualView({ selection, angles: destination });
+      return;
+    }
+
+    const duration = Math.min(
+      CENTER_DURATION_MAX_MS,
+      Math.max(CENTER_DURATION_MIN_MS, distance * CENTER_MS_PER_DEGREE),
+    );
+    const startedAt = performance.now();
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration);
+      const angles = interpolateViewAngles(
+        from,
+        destination,
+        easeInOutCubic(progress),
+      );
+
+      setManualView({
+        selection,
+        angles: { yaw: angles.yaw, pitch: clampViewPitch(angles.pitch) },
+      });
+
+      viewAnimationRef.current =
+        progress < 1 ? requestAnimationFrame(step) : null;
+    };
+
+    viewAnimationRef.current = requestAnimationFrame(step);
   };
 
   /** Points the dome at an object or named star and opens its details card. */
@@ -526,15 +618,15 @@ export default function SkyView3D({
     const target = selectableTargets.find((entry) => entry.id === id);
     if (!target) return;
 
+    const from = sensorCamera ? (lastMotionViewRef.current ?? view) : view;
+
     leaveMotion();
-    setManualView({
-      selection: id,
-      angles: focusViewOnTarget(target),
-    });
     onSelectTarget(id);
+    animateToTarget(id, from, focusViewOnTarget(target));
   };
 
   const clearSelection = () => {
+    cancelViewAnimation();
     setManualView({ selection: null, angles: view });
     onSelectTarget(null);
   };
