@@ -43,7 +43,7 @@ npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
 npm run typecheck  # next typegen, then tsc --noEmit
-npm run test:run   # Vitest, one pass (519 tests, ~1.6s)
+npm run test:run   # Vitest, one pass (522 tests, ~1.6s)
 npm test           # Vitest watch mode
 ```
 
@@ -147,9 +147,11 @@ The accuracy dataset currently ships **unlabeled**: no MAE, p90, false-obstructi
 
 Overall index: `100 × geometric × position × sky × lightPollution × moon × equipment`. It is a comparative heuristic, never a probability.
 
-- **Geometric** hard-zero below the mathematical horizon or at/below the measured obstruction. Above it: `0.15–0.7` when clearance < 5° or altitude is below the type's preferred minimum, `0.7–1` when favorable.
-- **Position**: `clamp(1.15 / airmass, 0.15, 1)` with Kasten–Young airmass.
-- **Sky**: `clamp(sun.darknessFactor × weather.factor, 0.02, 1)`. Weather combines cloud (`max(0.03, (1 − cloud/100)^0.75)`), humidity, wind, and model visibility. Missing weather contributes 1 and an explicit limitation.
+`conditionSensitivity = 0.3 + 0.7 × lightPollutionSensitivity` (object value, else its profile) blends the airmass and twilight penalties, because a bright target keeps most of its suitability under a bright sky or a long atmospheric path while a faint diffuse object does not. The 0.3 floor keeps both penalties real for the Moon and planets.
+
+- **Geometric** hard-zero below the mathematical horizon or at/below the measured obstruction. Above it: `0.15–0.7` when clearance < 5° or altitude is below the type's preferred minimum, `0.85–1` when favorable. Do not re-penalize altitude here; airmass owns that.
+- **Position**: `1 − (1 − clamp(1 − 0.18·(airmass − 1), 0.5, 1)) · conditionSensitivity` with Kasten–Young airmass.
+- **Sky**: `clamp((1 − (1 − sun.darknessFactor) · conditionSensitivity) × weather.factor, 0.02, 1)`. Weather combines cloud (`max(0.03, (1 − cloud/100)^0.75)`), humidity, wind, and model visibility. Missing weather contributes 1 and an explicit limitation.
 - **Light pollution**: `1 − (1 − BortleBase)·sensitivity`; extended objects with derived mean surface brightness >20 mag/arcsec² also get `1 − 0.25·clamp((SB−20)/3, 0, 1)`, floored at 0.05. Never use integrated magnitude alone for deep-sky visibility.
 - **Moon**: `1 − 0.8·illumination·sensitivity·max(0, 1 − separation/120)·(0.35 + 0.65·clamp(MoonAlt/40, 0, 1))`, floored at 0.2. Sensitivity: galaxy 0.9, nebula 0.85, cluster 0.55, star 0.25, planet 0.15, Moon 0. No penalty when the Moon is below the horizon, new, or the target.
 - **Equipment**: aperture × field-framing × magnification suitability, floored at 0.1. Missing equipment contributes 1, `equipment.score = null`, and an explicit limitation. Keep it separate from geometry.
@@ -247,7 +249,7 @@ Tests pin the 9/22 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2
 ## Verification expectations
 
 - Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint passes with only three deliberate data-URL `<img>` warnings; do not silence them with suppressions or config downgrades, and do not add new errors. Stored settings and saved sites are read through `useSyncExternalStore` rather than hydration effects, so they keep lint clean.
-- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky?target=<id>` opening the target card with a selected ring. The current 519 tests do not cover the DOM or WebGL.
+- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky?target=<id>` opening the target card with a selected ring. The current 522 tests do not cover the DOM or WebGL.
 - Motion view cannot be verified by unit tests alone. `lib/deviceOrientation.test.ts` cross-checks the camera axis against the W3C rotation matrix, and `lib/skyOrientation.test.ts` pins pole behaviour and shortest-arc smoothing. In a browser, dispatch synthetic `DeviceOrientationEvent`s (absolute, alpha 0/270/180/90 with beta 90) and confirm the HUD follows the cardinal directions; then check a rotated `screen.orientation`, the zenith/nadir, the denial and no-reading fallbacks, and that a drag does not move a sensor-driven view. Real phone hardware, iOS permission prompts, magnetic interference and HTTPS behaviour still need physical devices; do not claim them from emulation.
 - For page/component changes, load the route against `npm run dev` (or `npm run build` + `npm start`) and check for the Next error overlay / "Application error" in the HTML. All routes currently render, and unknown object ids return the 404 page.
 - For the 3D view, verify the WebGL context and drag/reset behaviour in a real browser; headless Chrome needs SwiftShader flags (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`). Also confirm `/sky` still loads **no** chunk containing Three. Dismiss onboarding (set `astrolens-onboarding-v1`) before driving the dome: the modal correctly blocks touch, and a drag test that skips this will report a false failure.

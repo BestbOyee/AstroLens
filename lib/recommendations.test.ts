@@ -367,4 +367,57 @@ describe("single observing report", () => {
       ),
     ).toBe(false);
   });
+
+  it("reaches excellent scores on a clear dark night", () => {
+    const report = evaluateObservingReport(
+      astronomicalObjects,
+      location,
+      horizon,
+      date,
+      1,
+      { weather: clearWeather },
+    );
+    const scores = report.recommendations.map((entry) => entry.score);
+
+    expect(Math.max(...scores)).toBeGreaterThanOrEqual(90);
+  });
+
+  it("reads a clear suburban night as good, not compressed into the single digits", () => {
+    const report = evaluateObservingReport(
+      astronomicalObjects,
+      location,
+      horizon,
+      date,
+      6,
+      { weather: clearWeather },
+    );
+    const wellPlaced = report.recommendations
+      .filter(
+        (entry) => entry.observable && entry.object.position.altitude >= 30,
+      )
+      .map((entry) => entry.score)
+      .sort((left, right) => right - left);
+
+    expect(wellPlaced.length).toBeGreaterThan(2);
+    expect(wellPlaced[0]).toBeGreaterThanOrEqual(65);
+    expect(wellPlaced[1]).toBeGreaterThanOrEqual(45);
+  });
+
+  it("scales twilight by the target instead of flattening everything", () => {
+    const twilight = evaluateObservingReport(
+      astronomicalObjects,
+      location,
+      horizon,
+      new Date("2026-12-12T21:40:00Z"),
+      6,
+      { weather: clearWeather },
+    );
+    const moon = byId(twilight, "moon");
+    const andromeda = byId(twilight, "andromeda");
+
+    expect(twilight.conditions.sun.phase).toBe("civil-twilight");
+    expect(moon.score).toBeGreaterThanOrEqual(50);
+    expect(andromeda.score).toBeLessThanOrEqual(20);
+    expect(moon.score).toBeGreaterThan(andromeda.score * 2);
+  });
 });

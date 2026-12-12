@@ -130,13 +130,17 @@ function getGeometricAssessment(
     );
   }
 
+  // Altitude is already represented by the airmass term, so a favorable
+  // position keeps most of its weight and only earns a small bonus for
+  // clearing the preferred minimum by a wide margin. Penalizing height twice
+  // compresses ordinary 30-50° views toward half marks.
   const factor = tooLow
     ? clamp(0.15 + 0.55 * clamp(clearance / 10, 0, 1), 0.15, 0.7)
     : clamp(
-        0.7 +
-          0.3 *
+        0.85 +
+          0.15 *
             clamp((altitude - minimumUsefulAltitude) / 45, 0, 1),
-        0.7,
+        0.85,
         1,
       );
 
@@ -226,11 +230,32 @@ export function assessTarget({
     profile.minimumUsefulAltitude,
   );
   const airmass = getAirmass(altitude);
-  const positionFactor =
+  // Sky brightness and airmass both cost contrast, and a faint, diffuse object
+  // loses far more of it than the Moon or a bright planet. Scaling both
+  // penalties by the object's brightness sensitivity keeps a hazy twilight sky
+  // from dragging down targets that are still obvious in it, while leaving a
+  // galaxy's score low. The 0.3 floor keeps both penalties real for everything.
+  const conditionSensitivity =
+    0.3 +
+    0.7 *
+      clamp(
+        object.lightPollutionSensitivity ?? profile.lightPollutionSensitivity,
+        0,
+        1,
+      );
+  // Airmass is an extinction penalty, not a second altitude gate: one extra
+  // airmass is roughly 0.2 mag of loss.
+  const airmassFactor =
     airmass === Number.POSITIVE_INFINITY
       ? 0
-      : clamp(1.15 / airmass, 0.15, 1);
-  const skyFactor = clamp(sun.darknessFactor * weather.factor, 0.02, 1);
+      : clamp(1 - 0.18 * (airmass - 1), 0.5, 1);
+  const positionFactor =
+    airmassFactor === 0
+      ? 0
+      : 1 - (1 - airmassFactor) * conditionSensitivity;
+  const targetDarkness =
+    1 - (1 - sun.darknessFactor) * conditionSensitivity;
+  const skyFactor = clamp(targetDarkness * weather.factor, 0.02, 1);
   const lightPollution = getLightPollutionAssessment(
     object,
     profile,
