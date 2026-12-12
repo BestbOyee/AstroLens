@@ -296,4 +296,66 @@ describe("recommendation model", () => {
     expect(result.visibilityStatus).toBe("favorable");
     expect(result.categoryScores.equipment).not.toBeNull();
   });
+
+  it("attributes the index to each factor in model order", () => {
+    const result = assessTarget(
+      targetInput({ target: object("andromeda"), altitude: 45 }),
+    );
+    const contributions = result.scoreContributions;
+
+    expect(contributions).not.toBeNull();
+    expect(contributions?.map((entry) => entry.key)).toEqual([
+      "geometric",
+      "position",
+      "sky",
+      "lightPollution",
+      "moon",
+      "equipment",
+    ]);
+    expect(
+      contributions?.reduce((sum, entry) => sum + entry.pointsRemoved, 0),
+    ).toBe(100 - result.score);
+    expect(
+      contributions?.every((entry) => entry.pointsRemoved >= 0),
+    ).toBe(true);
+  });
+
+  it("charges a blocked target entirely to geometry", () => {
+    const result = assessTarget(
+      targetInput({
+        target: object("andromeda"),
+        altitude: 10,
+        obstructionAltitude: 20,
+      }),
+    );
+
+    expect(result.score).toBe(0);
+    expect(result.scoreContributions?.[0]).toMatchObject({
+      key: "geometric",
+      pointsRemoved: 100,
+    });
+    expect(
+      result.scoreContributions
+        ?.slice(1)
+        .every((entry) => entry.pointsRemoved === 0),
+    ).toBe(true);
+  });
+
+  it("withholds an attribution when the solar safety override decides the index", () => {
+    const result = assessTarget(
+      targetInput({
+        target: object("sun"),
+        altitude: 35,
+        sun: {
+          altitude: 35,
+          darknessFactor: 0.6,
+          phase: "day",
+          label: "Daylight",
+        },
+      }),
+    );
+
+    expect(result.score).toBe(0);
+    expect(result.scoreContributions).toBeNull();
+  });
 });

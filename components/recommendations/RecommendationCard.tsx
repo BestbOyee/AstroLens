@@ -73,9 +73,12 @@ function statusTone(status: ObservingRecommendation["visibilityStatus"]): string
 function CategoryScore({
   label,
   value,
+  pointsRemoved = null,
 }: {
   label: string;
   value: number | null;
+  /** Points this factor removed from the index, when attribution is available. */
+  pointsRemoved?: number | null;
 }) {
   return (
     <div>
@@ -83,8 +86,14 @@ function CategoryScore({
         <span className="text-[11px] text-observatory-muted">
           {label}
         </span>
-        <span className="text-[11px] font-medium tabular-nums">
-          {value === null ? "—" : value}
+        <span className="whitespace-nowrap text-[11px] font-medium tabular-nums">
+          {value === null ? "—" : `${value}%`}
+          {pointsRemoved !== null && pointsRemoved > 0 && (
+            <span className="text-observatory-muted">
+              {" · −"}
+              {pointsRemoved}
+            </span>
+          )}
         </span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-observatory-800">
@@ -122,6 +131,12 @@ export function RecommendationCard({
 }) {
   const { object, equipment, transit } = recommendation;
   const ratingLabel = getRecommendationRatingLabel(recommendation.rating);
+  const pointsRemoved = new Map(
+    (recommendation.scoreContributions ?? []).map((contribution) => [
+      contribution.key,
+      contribution.pointsRemoved,
+    ]),
+  );
   const statusLabel = getVisibilityStatusLabel(
     recommendation.visibilityStatus,
   );
@@ -286,30 +301,41 @@ export function RecommendationCard({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+        <p className="mt-4 text-[11px] leading-5 text-observatory-muted">
+          Factor shares, and the points each one removed from the index in
+          model order.
+        </p>
+
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
           <CategoryScore
             label="Geometry"
             value={recommendation.categoryScores.geometric}
+            pointsRemoved={pointsRemoved.get("geometric") ?? null}
           />
           <CategoryScore
             label="Position"
             value={recommendation.categoryScores.position}
+            pointsRemoved={pointsRemoved.get("position") ?? null}
           />
           <CategoryScore
             label="Sky"
             value={recommendation.categoryScores.sky}
+            pointsRemoved={pointsRemoved.get("sky") ?? null}
           />
           <CategoryScore
             label="Light pollution"
             value={recommendation.categoryScores.lightPollution}
+            pointsRemoved={pointsRemoved.get("lightPollution") ?? null}
           />
           <CategoryScore
             label="Moon"
             value={recommendation.categoryScores.moon}
+            pointsRemoved={pointsRemoved.get("moon") ?? null}
           />
           <CategoryScore
             label="Equipment"
             value={recommendation.categoryScores.equipment}
+            pointsRemoved={pointsRemoved.get("equipment") ?? null}
           />
         </div>
 

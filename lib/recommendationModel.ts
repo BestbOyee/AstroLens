@@ -37,18 +37,80 @@ export interface RecommendationCategoryScores {
   equipment: number | null;
 }
 
+export type SuitabilityFactorKey =
+  | "geometric"
+  | "position"
+  | "sky"
+  | "lightPollution"
+  | "moon"
+  | "equipment";
+
+export interface ScoreContribution {
+  key: SuitabilityFactorKey;
+  label: string;
+  /** Factor as applied to the index, 0–1. */
+  factor: number;
+  /** Points this factor removed from the running index, in model order. */
+  pointsRemoved: number;
+}
+
 export interface TargetAssessment {
   visibilityStatus: VisibilityStatus;
   observable: boolean;
   score: number;
   rating: RecommendationRating;
   categoryScores: RecommendationCategoryScores;
+  /**
+   * Sequential attribution of the index. Rows add up to `100 − score`; `null`
+   * when the solar safety override zeroes the index outside the factor chain.
+   */
+  scoreContributions: ScoreContribution[] | null;
   positives: string[];
   limitations: string[];
   explanation: string;
   mainLimitation: string | null;
   surfaceBrightness: number | null;
   safetyWarning: string | null;
+}
+
+interface AppliedFactor {
+  key: SuitabilityFactorKey;
+  label: string;
+  factor: number;
+}
+
+/**
+ * Attribute the index to its factors in the order the model applies them.
+ *
+ * Each row reports the points that factor removed from whatever was still
+ * available at that step, so the rows reconcile with the displayed index. The
+ * comparison is sequential by design: a sky penalty cannot remove points that
+ * geometry already took away.
+ */
+function getScoreContributions(
+  factors: AppliedFactor[],
+  finalScore: number,
+): ScoreContribution[] {
+  let remaining = 100;
+  let removedBefore = 0;
+  const contributions = factors.map((factor) => {
+    remaining *= factor.factor;
+    const removed = Math.round(100 - remaining);
+    const pointsRemoved = removed - removedBefore;
+    removedBefore = removed;
+
+    return { ...factor, pointsRemoved };
+  });
+
+  // Reconcile the rounding of the running total with the displayed index so the
+  // rows always sum to 100 − score.
+  const last = contributions[contributions.length - 1];
+  const residual = 100 - finalScore - removedBefore;
+  if (last && residual !== 0) {
+    last.pointsRemoved += residual;
+  }
+
+  return contributions;
 }
 
 export interface AssessTargetInput {
@@ -339,6 +401,25 @@ export function assessTarget({
             ? "fair"
             : "poor";
 
+  const scoreContributions =
+    safetyWarning !== null
+      ? null
+      : getScoreContributions(
+          [
+            { key: "geometric", label: "Geometry", factor: geometric.factor },
+            { key: "position", label: "Position", factor: positionFactor },
+            { key: "sky", label: "Sky", factor: skyFactor },
+            {
+              key: "lightPollution",
+              label: "Light pollution",
+              factor: lightPollution.factor,
+            },
+            { key: "moon", label: "Moon", factor: moon.factor },
+            { key: "equipment", label: "Equipment", factor: equipment.factor },
+          ],
+          score,
+        );
+
   const explanation = getExplanation({
     object,
     rating,
@@ -365,6 +446,7 @@ export function assessTarget({
       moon: Math.round(moon.factor * 100),
       equipment: equipment.score,
     },
+    scoreContributions,
     positives,
     limitations,
     explanation,
