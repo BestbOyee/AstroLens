@@ -24,6 +24,13 @@ import {
   type SkyQuaternion,
 } from "@/lib/skyOrientation";
 import type { SkyConstellationSegment, SkyStar, SkyTarget } from "@/lib/skyScene";
+import {
+  buildMarkerAtlasPlan,
+  hasPhaseDisc,
+  MARKER_CELL_PIXELS,
+  type MarkerAtlasPlan,
+  type MarkerSymbol,
+} from "@/lib/targetMarkerAtlas";
 import { buildPhasePath } from "@/lib/planetaryObservation";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import type { SkyTargetPath } from "@/lib/skyTargetPath";
@@ -1090,21 +1097,21 @@ const targetSelectionTexture = (() => {
   };
 })();
 
-const planetDiscTextures = new Map<string, THREE.CanvasTexture>();
+const planetDiscCanvases = new Map<string, HTMLCanvasElement>();
 
 /**
  * A phase-shaded planet disc. The lit limb and illuminated fraction come from
  * the same geometry as the planetary page; only the drawn size is exaggerated
- * so the phase is legible on a whole-sky view.
+ * so the phase is legible on a whole-sky view. This returns a canvas so the
+ * marker atlas can pack it with the other symbols into one texture.
  */
-function getPlanetDiscTexture(
-  planetId: string,
-  fraction: number,
+function getPlanetDiscCanvas(
+  fill: "moon" | "planet",
+  bucket: number,
   litSide: "left" | "right",
-): THREE.CanvasTexture {
-  const bucket = Math.round(Math.min(1, Math.max(0, fraction)) * 24) / 24;
-  const key = `${planetId}-${bucket}-${litSide}`;
-  const cached = planetDiscTextures.get(key);
+): HTMLCanvasElement {
+  const key = `${fill}-${bucket}-${litSide}`;
+  const cached = planetDiscCanvases.get(key);
   if (cached) return cached;
 
   const canvas = document.createElement("canvas");
@@ -1117,7 +1124,7 @@ function getPlanetDiscTexture(
   // The Moon's unlit limb keeps a faint earthshine fill so the disc reads
   // against the night sky instead of disappearing to black.
   context.fillStyle =
-    planetId === "moon"
+    fill === "moon"
       ? "rgba(150, 166, 186, 0.28)"
       : "rgba(8, 15, 26, 0.96)";
   context.fill();
@@ -1136,18 +1143,15 @@ function getPlanetDiscTexture(
   context.lineWidth = 2.5;
   context.stroke();
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  planetDiscTextures.set(key, texture);
+  planetDiscCanvases.set(key, canvas);
 
-  return texture;
+  return canvas;
 }
 
-const targetMarkerTextures = new Map<string, THREE.CanvasTexture>();
+const targetSymbolCanvases = new Map<string, HTMLCanvasElement>();
 
-function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
-  const cached = targetMarkerTextures.get(type);
+function getTargetSymbolCanvas(type: MarkerSymbol): HTMLCanvasElement {
+  const cached = targetSymbolCanvases.get(type);
   if (cached) return cached;
 
   const canvas = document.createElement("canvas");
@@ -1242,19 +1246,109 @@ function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
     context.fill();
   }
 
+  targetSymbolCanvases.set(type, canvas);
+
+  return canvas;
+}
+
+/**
+ * Pack every symbol and distinct phase disc into one texture. Cells are drawn
+ * top-down and the texture is uploaded without a Y flip, so the shader's
+ * `gl_PointCoord` (upper-left origin) can index a cell directly.
+ */
+function createMarkerAtlas(plan: MarkerAtlasPlan): THREE.CanvasTexture | null {
+  if (plan.cells.length === 0) return null;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = plan.columns * MARKER_CELL_PIXELS;
+  canvas.height = plan.rows * MARKER_CELL_PIXELS;
+
+  const context = canvas.getContext("2d")!;
+
+  plan.cells.forEach((cell, index) => {
+    const x = (index % plan.columns) * MARKER_CELL_PIXELS;
+    const y = Math.floor(index / plan.columns) * MARKER_CELL_PIXELS;
+    const source =
+      cell.kind === "symbol"
+        ? getTargetSymbolCanvas(cell.symbol)
+        : getPlanetDiscCanvas(cell.fill, cell.bucket, cell.litSide);
+
+    context.drawImage(source, x, y, MARKER_CELL_PIXELS, MARKER_CELL_PIXELS);
+  });
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = false;
+  // Mipmaps would blend neighbouring cells into each other, and these sprites
+  // are never minified far enough to need them.
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
-  targetMarkerTextures.set(type, texture);
 
   return texture;
 }
 
+const TARGET_VERTEX_SHADER = /* glsl */ `
+  attribute float aCell;
+  attribute float aScale;
+  attribute vec3 aColor;
+  attribute float aOpacity;
+
+  uniform float uPixelRatio;
+  uniform float uMarkerSize;
+
+  varying vec3 vColor;
+  varying float vOpacity;
+  varying float vCell;
+
+  void main() {
+    vCell = aCell;
+    vColor = aColor;
+    vOpacity = aOpacity;
+
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = max(uMarkerSize * aScale, 2.0) * uPixelRatio;
+  }
+`;
+
+const TARGET_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uAtlas;
+  uniform float uColumns;
+  uniform float uRows;
+
+  varying vec3 vColor;
+  varying float vOpacity;
+  varying float vCell;
+
+  void main() {
+    float column = mod(vCell, uColumns);
+    float row = floor(vCell / uColumns);
+    vec2 uv = (vec2(column, row) + gl_PointCoord) / vec2(uColumns, uRows);
+
+    vec4 texel = texture2D(uAtlas, uv);
+    float alpha = texel.a * vOpacity;
+
+    if (alpha < 0.02) discard;
+
+    gl_FragColor = vec4(texel.rgb * vColor, alpha);
+    #include <colorspace_fragment>
+  }
+`;
+
 /**
- * Every catalog object on the sphere. Blocked objects stay visible and turn
- * muted red; objects below the mathematical horizon are dimmed further so the
- * lower hemisphere still reads as ground. The marker symbol identifies the
- * object type; labels sit above the marker.
+ * Every catalog object on the sphere in one draw call.
+ *
+ * Before Phase B each target owned up to four sprites (selection ring, hit
+ * area, marker, label), so the layer's draw calls grew with the catalog. The
+ * markers now share one atlas texture and one point-sprite field; the hit area
+ * comes from the points raycast threshold, and only the selected target's ring
+ * and the text labels remain sprites.
+ *
+ * Blocked objects stay visible and turn muted red; objects below the
+ * mathematical horizon are dimmed further so the lower hemisphere still reads
+ * as ground. The marker symbol identifies the object type; labels sit above
+ * the marker.
  */
 function TargetField({
   targets,
@@ -1267,11 +1361,14 @@ function TargetField({
   selectedTargetId: string | null;
   onSelectTarget: (id: string) => void;
 }) {
-  const scale = fovScale(fov);
-  const markerSize = 3.2 * scale;
-  const markerHitSize = 11 * scale;
-  const selectionSize = 8.5 * scale;
   const viewportHeight = useThree((state) => state.size.height);
+  const dpr = useThree((state) => state.viewport.dpr);
+
+  const plan = useMemo(() => buildMarkerAtlasPlan(targets), [targets]);
+  const atlas = useMemo(() => createMarkerAtlas(plan), [plan]);
+
+  useEffect(() => () => atlas?.dispose(), [atlas]);
+
   const labelHeight = spriteWorldHeight({
     screenPx: LABEL_SCREEN_PX.target,
     radius: TARGET_LABEL_RADIUS,
@@ -1279,21 +1376,163 @@ function TargetField({
     viewportHeight,
   });
 
+  /** World units per CSS pixel at the marker radius. */
+  const worldPerPx =
+    (2 * TARGET_RADIUS * Math.tan((fov * Math.PI) / 360)) /
+    Math.max(viewportHeight, 1);
+  const markerPx = (3.2 * fovScale(fov)) / worldPerPx;
+  const hitRadius = STAR_HIT_RADIUS_PX * worldPerPx;
+  const selectionSize = 8.5 * fovScale(fov);
+
+  const geometry = useMemo(() => {
+    const positions = new Float32Array(targets.length * 3);
+    const cells = new Float32Array(targets.length);
+    const scales = new Float32Array(targets.length);
+    const colors = new Float32Array(targets.length * 3);
+    const opacities = new Float32Array(targets.length);
+
+    targets.forEach((target, index) => {
+      const marker = horizonToVector(
+        target.altitude,
+        target.azimuth,
+        TARGET_RADIUS,
+      );
+      /** The Moon's disc is drawn in its own pale tint, not the clear green. */
+      const color = new THREE.Color(
+        target.blocked
+          ? TARGET_BLOCKED_COLOR
+          : target.id === "sun"
+            ? "#f3d19a"
+            : target.type === "moon"
+              ? "#ece5d3"
+              : TARGET_CLEAR_COLOR,
+      );
+      const hasDisc = hasPhaseDisc(target);
+      // Relative apparent size, exaggerated so a 15–50″ disc is visible on a
+      // 180° dome. This is a symbol, not a to-scale drawing.
+      const discScale = hasDisc
+        ? Math.min(
+            target.type === "moon" ? 1.7 : 2,
+            1 + (target.angularDiameterArcsec ?? 0) / 90,
+          )
+        : 1;
+
+      positions[index * 3] = marker.x;
+      positions[index * 3 + 1] = marker.y;
+      positions[index * 3 + 2] = marker.z;
+      cells[index] = plan.cellByTargetId[target.id] ?? 0;
+      scales[index] = discScale;
+      color.toArray(colors, index * 3);
+      opacities[index] = target.altitude < 0
+        ? 0.4
+        : target.blocked
+          ? 0.8
+          : 0.9;
+    });
+
+    const nextGeometry = new THREE.BufferGeometry();
+    nextGeometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(positions, 3),
+    );
+    nextGeometry.setAttribute(
+      "aCell",
+      new THREE.BufferAttribute(cells, 1),
+    );
+    nextGeometry.setAttribute(
+      "aScale",
+      new THREE.BufferAttribute(scales, 1),
+    );
+    nextGeometry.setAttribute(
+      "aColor",
+      new THREE.BufferAttribute(colors, 3),
+    );
+    nextGeometry.setAttribute(
+      "aOpacity",
+      new THREE.BufferAttribute(opacities, 1),
+    );
+
+    return nextGeometry;
+  }, [targets, plan]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  const uniforms = useMemo(
+    () => ({
+      uPixelRatio: { value: Math.max(1, dpr) },
+      uMarkerSize: { value: markerPx },
+      uColumns: { value: plan.columns },
+      uRows: { value: plan.rows },
+      uAtlas: { value: atlas },
+    }),
+    [dpr, markerPx, plan.columns, plan.rows, atlas],
+  );
+
+  if (targets.length === 0 || !atlas) return null;
+
+  const selected =
+    targets.find((target) => target.id === selectedTargetId) ?? null;
+  const selectedMarker = selected
+    ? horizonToVector(selected.altitude, selected.azimuth, TARGET_RADIUS)
+    : null;
+
   return (
     <>
+      {selected && selectedMarker && (
+        <sprite
+          position={[selectedMarker.x, selectedMarker.y, selectedMarker.z]}
+          scale={[selectionSize, selectionSize, 1]}
+          renderOrder={6}
+        >
+          <spriteMaterial
+            map={targetSelectionTexture()}
+            color="#d8b56f"
+            transparent
+            opacity={0.95}
+            depthTest={false}
+            depthWrite={false}
+          />
+        </sprite>
+      )}
+
+      <points
+        geometry={geometry}
+        frustumCulled={false}
+        renderOrder={4}
+        raycast={function (
+          this: THREE.Points,
+          raycaster: THREE.Raycaster,
+          intersects: THREE.Intersection[],
+        ) {
+          const previousThreshold = raycaster.params.Points.threshold;
+
+          raycaster.params.Points.threshold = hitRadius;
+          THREE.Points.prototype.raycast.call(this, raycaster, intersects);
+          raycaster.params.Points.threshold = previousThreshold;
+        }}
+        onClick={(event: ThreeEvent<MouseEvent>) => {
+          if (event.index === undefined) return;
+
+          const target = targets[event.index];
+          if (!target) return;
+
+          event.stopPropagation();
+          onSelectTarget(target.id);
+        }}
+      >
+        <shaderMaterial
+          uniforms={uniforms}
+          vertexShader={TARGET_VERTEX_SHADER}
+          fragmentShader={TARGET_FRAGMENT_SHADER}
+          transparent
+          depthTest={false}
+          depthWrite={false}
+        />
+      </points>
+
       {targets.map((target) => {
-        const marker = horizonToVector(
-          target.altitude,
-          target.azimuth,
-          TARGET_RADIUS,
-        );
         const isSun = target.id === "sun";
-        const label = horizonToVector(
-          Math.min(90, target.altitude + (target.type === "moon" ? 5.5 : 3.5)),
-          target.azimuth,
-          TARGET_LABEL_RADIUS,
-        );
-        /** The Moon's disc is drawn in its own pale tint, not the clear green. */
+        const belowHorizon = target.altitude < 0;
         const color = target.blocked
           ? TARGET_BLOCKED_COLOR
           : isSun
@@ -1301,98 +1540,33 @@ function TargetField({
             : target.type === "moon"
               ? "#ece5d3"
               : TARGET_CLEAR_COLOR;
-        const selected = target.id === selectedTargetId;
-        const belowHorizon = target.altitude < 0;
-        const hasDisc =
-          target.phaseFraction !== undefined &&
-          target.angularDiameterArcsec !== undefined;
-        // Relative apparent size, exaggerated so a 15–50″ disc is visible on a
-        // 180° dome. This is a symbol, not a to-scale drawing.
-        const discScale = hasDisc
-          ? Math.min(
-              target.type === "moon" ? 1.7 : 2,
-              1 + (target.angularDiameterArcsec ?? 0) / 90,
-            )
-          : 1;
+        const label = horizonToVector(
+          Math.min(90, target.altitude + (target.type === "moon" ? 5.5 : 3.5)),
+          target.azimuth,
+          TARGET_LABEL_RADIUS,
+        );
         const labelTexture = getTargetLabelTexture(target.name);
 
         return (
-          <group
+          <sprite
             key={target.id}
-            onClick={(event) => {
+            position={[label.x, label.y, label.z]}
+            scale={[labelHeight * labelTexture.aspect, labelHeight, 1]}
+            renderOrder={5}
+            onClick={(event: ThreeEvent<MouseEvent>) => {
               event.stopPropagation();
               onSelectTarget(target.id);
             }}
           >
-            {selected && (
-              <sprite
-                position={[marker.x, marker.y, marker.z]}
-                scale={[selectionSize, selectionSize, 1]}
-                renderOrder={6}
-              >
-                <spriteMaterial
-                  map={targetSelectionTexture()}
-                  color="#d8b56f"
-                  transparent
-                  opacity={0.95}
-                  depthTest={false}
-                  depthWrite={false}
-                />
-              </sprite>
-            )}
-            <sprite
-              position={[marker.x, marker.y, marker.z]}
-              scale={[markerHitSize, markerHitSize, 1]}
-              renderOrder={4}
-            >
-              <spriteMaterial
-                transparent
-                opacity={0}
-                depthTest={false}
-                depthWrite={false}
-              />
-            </sprite>
-            <sprite
-              position={[marker.x, marker.y, marker.z]}
-              scale={[markerSize * discScale, markerSize * discScale, 1]}
-              renderOrder={4}
-            >
-              <spriteMaterial
-                map={
-                  hasDisc
-                    ? getPlanetDiscTexture(
-                        target.id,
-                        target.phaseFraction ?? 1,
-                        target.phaseLitSide ?? "right",
-                      )
-                    : getTargetMarkerTexture(isSun ? "sun" : target.type)
-                }
-                color={color}
-                transparent
-                opacity={
-                  belowHorizon ? 0.4 : target.blocked ? 0.8 : 0.9
-                }
-                depthTest={false}
-                depthWrite={false}
-              />
-            </sprite>
-            <sprite
-              position={[label.x, label.y, label.z]}
-              scale={[labelHeight * labelTexture.aspect, labelHeight, 1]}
-              renderOrder={5}
-            >
-              <spriteMaterial
-                map={labelTexture.texture}
-                color={color}
-                transparent
-                opacity={
-                  belowHorizon ? 0.32 : target.blocked ? 0.72 : 0.9
-                }
-                depthTest={false}
-                depthWrite={false}
-              />
-            </sprite>
-          </group>
+            <spriteMaterial
+              map={labelTexture.texture}
+              color={color}
+              transparent
+              opacity={belowHorizon ? 0.32 : target.blocked ? 0.72 : 0.9}
+              depthTest={false}
+              depthWrite={false}
+            />
+          </sprite>
         );
       })}
     </>
