@@ -18,6 +18,12 @@ jobs:
 
       - run: npm ci
 
+      # Next 16 generates the global LayoutProps/PageProps/RouteContext helpers
+      # into .next/types during dev, build, or typegen. A fresh checkout has no
+      # .next directory, so typecheck must generate them first.
+      - name: Generate route types
+        run: npx next typegen
+
       - name: Typecheck
         run: npx tsc --noEmit
 
