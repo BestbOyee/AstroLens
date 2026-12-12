@@ -4,6 +4,7 @@ import type { SkyTarget } from "@/lib/skyScene";
 import {
   buildMarkerAtlasPlan,
   hasPhaseDisc,
+  markerAtlasSignature,
   markerSymbolForTarget,
   MARKER_ATLAS_COLUMNS,
   phaseBucket,
@@ -142,5 +143,37 @@ describe("buildMarkerAtlasPlan", () => {
     expect(plan.cellByTargetId.venus).toBe(0);
     expect(plan.cellByTargetId["venus-left"]).toBe(1);
     expect(plan.rows).toBe(1);
+  });
+});
+
+describe("markerAtlasSignature", () => {
+  it("stays fixed across a scene refresh that keeps the same cells", () => {
+    const first = buildMarkerAtlasPlan([VENUS, MOON]);
+    const refreshed = buildMarkerAtlasPlan([
+      { ...VENUS, altitude: 41, azimuth: 212 },
+      { ...MOON, altitude: 8, azimuth: 95 },
+    ]);
+
+    expect(markerAtlasSignature(refreshed)).toBe(markerAtlasSignature(first));
+  });
+
+  it("changes when a symbol set or a phase bucket changes", () => {
+    const base = markerAtlasSignature(buildMarkerAtlasPlan([VENUS, MOON]));
+    const newSymbol = markerAtlasSignature(
+      buildMarkerAtlasPlan([
+        VENUS,
+        MOON,
+        target({ id: "m31", type: "galaxy" }),
+      ]),
+    );
+    const newPhase = markerAtlasSignature(
+      buildMarkerAtlasPlan([
+        { ...VENUS, phaseFraction: 0.62 },
+        MOON,
+      ]),
+    );
+
+    expect(newSymbol).not.toBe(base);
+    expect(newPhase).not.toBe(base);
   });
 });

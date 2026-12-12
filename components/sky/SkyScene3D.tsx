@@ -28,9 +28,15 @@ import {
   buildMarkerAtlasPlan,
   hasPhaseDisc,
   MARKER_CELL_PIXELS,
+  markerAtlasSignature,
   type MarkerAtlasPlan,
   type MarkerSymbol,
 } from "@/lib/targetMarkerAtlas";
+import {
+  labelAtlasSignature,
+  planLabelAtlas,
+  type LabelAtlasPlan,
+} from "@/lib/targetLabelAtlas";
 import { buildPhasePath } from "@/lib/planetaryObservation";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import type { SkyTargetPath } from "@/lib/skyTargetPath";
@@ -723,6 +729,30 @@ const FONT_STACK = "ui-sans-serif, system-ui, sans-serif";
  * sprite's invisible width also enlarged its click area. Sizing the canvas to
  * the text fixes both.
  */
+/**
+ * Canvas size that fits `text` with its outline padding. Shared by the text
+ * sprites and the target-label atlas so both measure names identically.
+ */
+function measureLabelCanvas(
+  text: string,
+  { fontPx, weight }: { fontPx: number; weight: number },
+): { width: number; height: number } {
+  const measureCanvas = document.createElement("canvas");
+  const measureContext = measureCanvas.getContext("2d")!;
+
+  measureContext.font = `${weight} ${fontPx}px ${FONT_STACK}`;
+
+  const padding = Math.round(fontPx * 0.3);
+
+  return {
+    width: Math.max(
+      8,
+      Math.ceil(measureContext.measureText(text).width + padding * 2),
+    ),
+    height: Math.ceil(fontPx * 1.4),
+  };
+}
+
 function createTextLabel(
   text: string,
   {
@@ -731,18 +761,8 @@ function createTextLabel(
     weight,
   }: { color: string; fontPx: number; weight: number },
 ): LabelTexture {
-  const measureCanvas = document.createElement("canvas");
-  const measureContext = measureCanvas.getContext("2d")!;
   const font = `${weight} ${fontPx}px ${FONT_STACK}`;
-
-  measureContext.font = font;
-
-  const padding = Math.round(fontPx * 0.3);
-  const width = Math.max(
-    8,
-    Math.ceil(measureContext.measureText(text).width + padding * 2),
-  );
-  const height = Math.ceil(fontPx * 1.4);
+  const { width, height } = measureLabelCanvas(text, { fontPx, weight });
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -1050,21 +1070,390 @@ function TargetPathLine({ path }: { path: SkyTargetPath | null }) {
   );
 }
 
-const targetLabelTextures = new Map<string, LabelTexture>();
+const TARGET_LABEL_FONT_PX = 42;
+const TARGET_LABEL_WEIGHT = 600;
 
-function getTargetLabelTexture(name: string): LabelTexture {
-  const cached = targetLabelTextures.get(name);
-  if (cached) return cached;
+interface TargetLabelAtlas {
+  texture: THREE.CanvasTexture;
+  plan: LabelAtlasPlan;
+}
 
-  const label = createTextLabel(name, {
-    color: "#ffffff",
-    fontPx: 42,
-    weight: 600,
+const targetLabelAtlases = new Map<string, TargetLabelAtlas>();
+
+/**
+ * One white-on-transparent cell per target name. The label field tints the
+ * texture per instance, so a blocked or sub-horizon name keeps its colour
+ * without a second copy of the text, and the dark outline stays dark.
+ */
+function drawLabelAtlas(plan: LabelAtlasPlan): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = plan.atlasWidth;
+  canvas.height = plan.atlasHeight;
+
+  const context = canvas.getContext("2d")!;
+
+  context.font = `${TARGET_LABEL_WEIGHT} ${TARGET_LABEL_FONT_PX}px ${FONT_STACK}`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.lineJoin = "round";
+  context.strokeStyle = "rgba(4, 8, 16, 0.92)";
+  context.lineWidth = Math.max(3, TARGET_LABEL_FONT_PX * 0.12);
+  context.fillStyle = "#ffffff";
+
+  for (const cell of plan.cells) {
+    const centerX = cell.x + cell.widthPx / 2;
+    const baseline = cell.y + cell.heightPx / 2 + TARGET_LABEL_FONT_PX * 0.03;
+
+    context.strokeText(cell.key, centerX, baseline);
+    context.fillText(cell.key, centerX, baseline);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  // Cells are packed top-down and the shader expects a canvas-top origin.
+  texture.flipY = false;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+
+  return texture;
+}
+
+/**
+ * The atlas is cached by measured name list, so the once-a-minute scene refresh
+ * reuses one texture instead of re-measuring and re-uploading every name.
+ */
+function getTargetLabelAtlas(
+  names: readonly string[],
+): TargetLabelAtlas | null {
+  if (names.length === 0) return null;
+
+  const entries = names.map((name) => {
+    const metrics = measureLabelCanvas(name, {
+      fontPx: TARGET_LABEL_FONT_PX,
+      weight: TARGET_LABEL_WEIGHT,
+    });
+
+    return { key: name, widthPx: metrics.width, heightPx: metrics.height };
+  });
+  const signature = labelAtlasSignature(entries);
+  const cached = targetLabelAtlases.get(signature);
+
+  if (cached) {
+    targetLabelAtlases.delete(signature);
+    targetLabelAtlases.set(signature, cached);
+
+    return cached;
+  }
+
+  const plan = planLabelAtlas(entries);
+  const atlas: TargetLabelAtlas = { texture: drawLabelAtlas(plan), plan };
+
+  targetLabelAtlases.set(signature, atlas);
+
+  // Targets change slowly; a handful of textures covers leftovers from an old
+  // scene without letting the cache grow with every refresh.
+  while (targetLabelAtlases.size > 8) {
+    const oldestKey = targetLabelAtlases.keys().next().value;
+
+    if (oldestKey === undefined) break;
+
+    targetLabelAtlases.get(oldestKey)?.texture.dispose();
+    targetLabelAtlases.delete(oldestKey);
+  }
+
+  return atlas;
+}
+
+const TARGET_LABEL_VERTEX_SHADER = /* glsl */ `
+  attribute vec3 aAnchor;
+  attribute vec4 aRect;
+  attribute vec2 aSize;
+  attribute vec3 aColor;
+  attribute float aOpacity;
+
+  varying vec2 vUv;
+  varying vec3 vColor;
+  varying float vOpacity;
+
+  void main() {
+    // Cell rects use a canvas-top origin, so the quad's bottom edge samples
+    // the bottom of its cell.
+    vUv = vec2(aRect.x + uv.x * aRect.z, aRect.y + (1.0 - uv.y) * aRect.w);
+    vColor = aColor;
+    vOpacity = aOpacity;
+
+    vec4 mv = modelViewMatrix * vec4(aAnchor, 1.0);
+    mv.xy += position.xy * aSize;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const TARGET_LABEL_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uAtlas;
+
+  varying vec2 vUv;
+  varying vec3 vColor;
+  varying float vOpacity;
+
+  void main() {
+    vec4 texel = texture2D(uAtlas, vUv);
+    float alpha = texel.a * vOpacity;
+
+    if (alpha < 0.02) discard;
+
+    gl_FragColor = vec4(texel.rgb * vColor, alpha);
+    #include <colorspace_fragment>
+  }
+`;
+
+/**
+ * Every target name in one draw call.
+ *
+ * Names were one sprite each, so the label layer grew with the catalog. They
+ * now share a measured text atlas and one instanced quad field that billboards
+ * each cell in view space; the hit area is a screen-space rectangle per label,
+ * so a name stays a 44 px touch target. Only the selected target's ring is
+ * still a sprite.
+ */
+function TargetLabels({
+  targets,
+  fov,
+  onSelectTarget,
+}: {
+  targets: SkyTarget[];
+  fov: number;
+  onSelectTarget: (id: string) => void;
+}) {
+  const viewportWidth = useThree((state) => state.size.width);
+  const viewportHeight = useThree((state) => state.size.height);
+  const pointer = useThree((state) => state.pointer);
+
+  const atlas = useMemo(
+    () => getTargetLabelAtlas(targets.map((target) => target.name)),
+    [targets],
+  );
+
+  const worldHeight = spriteWorldHeight({
+    screenPx: LABEL_SCREEN_PX.target,
+    radius: TARGET_LABEL_RADIUS,
+    fovDegrees: fov,
+    viewportHeight,
   });
 
-  targetLabelTextures.set(name, label);
+  const layout = useMemo(() => {
+    if (!atlas || worldHeight <= 0) return null;
 
-  return label;
+    const count = targets.length;
+    const anchors = new Float32Array(count * 3);
+    const rects = new Float32Array(count * 4);
+    const sizes = new Float32Array(count * 2);
+    const colors = new Float32Array(count * 3);
+    const opacities = new Float32Array(count);
+    const widthsPx = new Float32Array(count);
+
+    targets.forEach((target, index) => {
+      const cell = atlas.plan.cellByKey[target.name];
+      const aspect = cell ? cell.widthPx / cell.heightPx : 1;
+      const label = horizonToVector(
+        Math.min(90, target.altitude + (target.type === "moon" ? 5.5 : 3.5)),
+        target.azimuth,
+        TARGET_LABEL_RADIUS,
+      );
+      const color = new THREE.Color(
+        target.blocked
+          ? TARGET_BLOCKED_COLOR
+          : target.id === "sun"
+            ? "#f3d19a"
+            : target.type === "moon"
+              ? "#ece5d3"
+              : "#ffffff",
+      );
+
+      anchors[index * 3] = label.x;
+      anchors[index * 3 + 1] = label.y;
+      anchors[index * 3 + 2] = label.z;
+
+      if (cell) {
+        rects[index * 4] = cell.u0;
+        rects[index * 4 + 1] = cell.v0;
+        rects[index * 4 + 2] = cell.u1 - cell.u0;
+        rects[index * 4 + 3] = cell.v1 - cell.v0;
+      }
+
+      sizes[index * 2] = worldHeight * aspect;
+      sizes[index * 2 + 1] = worldHeight;
+      color.toArray(colors, index * 3);
+      widthsPx[index] = cell ? LABEL_SCREEN_PX.target * aspect : 0;
+      opacities[index] = cell
+        ? target.altitude < 0
+          ? 0.32
+          : target.blocked
+            ? 0.72
+            : 0.9
+        : 0;
+    });
+
+    const geometry = new THREE.InstancedBufferGeometry();
+
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(
+        new Float32Array([
+          -0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0,
+        ]),
+        3,
+      ),
+    );
+    geometry.setAttribute(
+      "uv",
+      new THREE.BufferAttribute(
+        new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+        2,
+      ),
+    );
+    geometry.setAttribute(
+      "aAnchor",
+      new THREE.InstancedBufferAttribute(anchors, 3),
+    );
+    geometry.setAttribute(
+      "aRect",
+      new THREE.InstancedBufferAttribute(rects, 4),
+    );
+    geometry.setAttribute(
+      "aSize",
+      new THREE.InstancedBufferAttribute(sizes, 2),
+    );
+    geometry.setAttribute(
+      "aColor",
+      new THREE.InstancedBufferAttribute(colors, 3),
+    );
+    geometry.setAttribute(
+      "aOpacity",
+      new THREE.InstancedBufferAttribute(opacities, 1),
+    );
+    geometry.instanceCount = count;
+    // The quads are placed in the vertex shader, so the placeholder geometry's
+    // own bounds say nothing about where the labels are.
+    geometry.boundingSphere = new THREE.Sphere(
+      new THREE.Vector3(),
+      SKY_DOME_RADIUS,
+    );
+
+    return { geometry, anchors, widthsPx };
+  }, [targets, atlas, worldHeight]);
+
+  useEffect(() => () => layout?.geometry.dispose(), [layout]);
+
+  /**
+   * Labels are billboarded in the shader, so their hit area is a screen-space
+   * rectangle rather than the placeholder quad. A tap still needs no drag: the
+   * dome's gesture handling already suppresses a click that moved the view.
+   */
+  const raycast = useMemo(
+    () =>
+      function raycastTargetLabel(
+        this: THREE.Mesh,
+        raycaster: THREE.Raycaster,
+        intersects: THREE.Intersection[],
+      ) {
+        const camera = raycaster.camera;
+
+        if (!layout || !camera) return;
+
+        const forward = new THREE.Vector3();
+        const projected = new THREE.Vector3();
+
+        camera.getWorldDirection(forward);
+
+        const pointerX = (pointer.x * 0.5 + 0.5) * viewportWidth;
+        const pointerY = (-pointer.y * 0.5 + 0.5) * viewportHeight;
+
+        for (let index = 0; index < targets.length; index += 1) {
+          const x = layout.anchors[index * 3];
+          const y = layout.anchors[index * 3 + 1];
+          const z = layout.anchors[index * 3 + 2];
+          const toLabelX = x - camera.position.x;
+          const toLabelY = y - camera.position.y;
+          const toLabelZ = z - camera.position.z;
+
+          if (
+            toLabelX * forward.x + toLabelY * forward.y + toLabelZ * forward.z <=
+            0
+          ) {
+            continue;
+          }
+
+          projected.set(x, y, z).project(camera);
+
+          const screenX = (projected.x * 0.5 + 0.5) * viewportWidth;
+          const screenY = (-projected.y * 0.5 + 0.5) * viewportHeight;
+          const halfWidth = Math.max(
+            layout.widthsPx[index] / 2 + 4,
+            STAR_HIT_RADIUS_PX,
+          );
+          const halfHeight = Math.max(
+            LABEL_SCREEN_PX.target / 2 + 4,
+            STAR_HIT_RADIUS_PX,
+          );
+
+          if (
+            Math.abs(screenX - pointerX) > halfWidth ||
+            Math.abs(screenY - pointerY) > halfHeight
+          ) {
+            continue;
+          }
+
+          intersects.push({
+            distance: Math.hypot(toLabelX, toLabelY, toLabelZ),
+            point: new THREE.Vector3(x, y, z),
+            index,
+            faceIndex: index,
+            object: this,
+          });
+        }
+      },
+    [layout, targets, pointer, viewportWidth, viewportHeight],
+  );
+
+  const uniforms = useMemo(
+    () => ({ uAtlas: { value: atlas?.texture ?? null } }),
+    [atlas],
+  );
+
+  if (!layout) return null;
+
+  return (
+    <mesh
+      geometry={layout.geometry}
+      frustumCulled={false}
+      renderOrder={5}
+      raycast={raycast}
+      onClick={(event: ThreeEvent<MouseEvent>) => {
+        const index = event.index ?? event.faceIndex ?? null;
+
+        if (index === null) return;
+
+        const target = targets[index];
+
+        if (!target) return;
+
+        event.stopPropagation();
+        onSelectTarget(target.id);
+      }}
+    >
+      <shaderMaterial
+        uniforms={uniforms}
+        vertexShader={TARGET_LABEL_VERTEX_SHADER}
+        fragmentShader={TARGET_LABEL_FRAGMENT_SHADER}
+        transparent
+        depthTest={false}
+        depthWrite={false}
+      />
+    </mesh>
+  );
 }
 
 const targetSelectionTexture = (() => {
@@ -1251,13 +1640,31 @@ function getTargetSymbolCanvas(type: MarkerSymbol): HTMLCanvasElement {
   return canvas;
 }
 
+const markerAtlases = new Map<string, THREE.CanvasTexture>();
+
 /**
  * Pack every symbol and distinct phase disc into one texture. Cells are drawn
  * top-down and the texture is uploaded without a Y flip, so the shader's
  * `gl_PointCoord` (upper-left origin) can index a cell directly.
+ *
+ * The texture is cached by cell signature: the scene rebuilds its target list
+ * every minute, but the drawn cells only change when a symbol appears or the
+ * Moon's phase bucket moves, so a refresh must not redraw and re-upload it.
  */
-function createMarkerAtlas(plan: MarkerAtlasPlan): THREE.CanvasTexture | null {
+function getMarkerAtlas(plan: MarkerAtlasPlan): THREE.CanvasTexture | null {
   if (plan.cells.length === 0) return null;
+
+  const signature = markerAtlasSignature(plan);
+  const cached = markerAtlases.get(signature);
+
+  if (cached) {
+    // Refresh the insertion order so the texture in use is never the one the
+    // bounded cache evicts next.
+    markerAtlases.delete(signature);
+    markerAtlases.set(signature, cached);
+
+    return cached;
+  }
 
   const canvas = document.createElement("canvas");
   canvas.width = plan.columns * MARKER_CELL_PIXELS;
@@ -1285,6 +1692,19 @@ function createMarkerAtlas(plan: MarkerAtlasPlan): THREE.CanvasTexture | null {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
+
+  markerAtlases.set(signature, texture);
+
+  // A lunar cycle walks through the phase buckets; keep a bounded window of
+  // textures instead of one per bucket ever drawn.
+  while (markerAtlases.size > 16) {
+    const oldestKey = markerAtlases.keys().next().value;
+
+    if (oldestKey === undefined) break;
+
+    markerAtlases.get(oldestKey)?.dispose();
+    markerAtlases.delete(oldestKey);
+  }
 
   return texture;
 }
@@ -1365,16 +1785,7 @@ function TargetField({
   const dpr = useThree((state) => state.viewport.dpr);
 
   const plan = useMemo(() => buildMarkerAtlasPlan(targets), [targets]);
-  const atlas = useMemo(() => createMarkerAtlas(plan), [plan]);
-
-  useEffect(() => () => atlas?.dispose(), [atlas]);
-
-  const labelHeight = spriteWorldHeight({
-    screenPx: LABEL_SCREEN_PX.target,
-    radius: TARGET_LABEL_RADIUS,
-    fovDegrees: fov,
-    viewportHeight,
-  });
+  const atlas = useMemo(() => getMarkerAtlas(plan), [plan]);
 
   /** World units per CSS pixel at the marker radius. */
   const worldPerPx =
@@ -1530,45 +1941,11 @@ function TargetField({
         />
       </points>
 
-      {targets.map((target) => {
-        const isSun = target.id === "sun";
-        const belowHorizon = target.altitude < 0;
-        const color = target.blocked
-          ? TARGET_BLOCKED_COLOR
-          : isSun
-            ? "#f3d19a"
-            : target.type === "moon"
-              ? "#ece5d3"
-              : TARGET_CLEAR_COLOR;
-        const label = horizonToVector(
-          Math.min(90, target.altitude + (target.type === "moon" ? 5.5 : 3.5)),
-          target.azimuth,
-          TARGET_LABEL_RADIUS,
-        );
-        const labelTexture = getTargetLabelTexture(target.name);
-
-        return (
-          <sprite
-            key={target.id}
-            position={[label.x, label.y, label.z]}
-            scale={[labelHeight * labelTexture.aspect, labelHeight, 1]}
-            renderOrder={5}
-            onClick={(event: ThreeEvent<MouseEvent>) => {
-              event.stopPropagation();
-              onSelectTarget(target.id);
-            }}
-          >
-            <spriteMaterial
-              map={labelTexture.texture}
-              color={color}
-              transparent
-              opacity={belowHorizon ? 0.32 : target.blocked ? 0.72 : 0.9}
-              depthTest={false}
-              depthWrite={false}
-            />
-          </sprite>
-        );
-      })}
+      <TargetLabels
+        targets={targets}
+        fov={fov}
+        onSelectTarget={onSelectTarget}
+      />
     </>
   );
 }

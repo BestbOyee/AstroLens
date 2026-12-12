@@ -148,3 +148,19 @@ export function buildMarkerAtlasPlan(
     cellByTargetId,
   };
 }
+
+/**
+ * Cache key for the drawn marker atlas. The scene rebuilds its target list
+ * every minute, but the drawn cells usually stay identical; the renderer keeps
+ * the texture when this signature is unchanged instead of redrawing and
+ * re-uploading it on each scene refresh.
+ */
+export function markerAtlasSignature(plan: MarkerAtlasPlan): string {
+  const cells = plan.cells.map((cell) =>
+    cell.kind === "symbol"
+      ? `s:${cell.symbol}`
+      : `d:${cell.fill}:${cell.bucket}:${cell.litSide}`,
+  );
+
+  return [plan.columns, plan.rows, ...cells].join("|");
+}
