@@ -3,12 +3,12 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * View state (Sky's mode and planet, Plan's tab) lives in the URL.
+ * Selection state (Sky's planet and target, Plan's tab) lives in the URL.
  *
- * They are read through an external store rather than state initialised from
+ * It is read through an external store rather than state initialised from
  * `window`, so the server and the first client render agree (both see an empty
- * query) and the browser applies `?view=3d&target=…` right after hydration
- * without a mismatch or a setState-in-effect.
+ * query) and the browser applies `?target=…` right after hydration without a
+ * mismatch or a setState-in-effect.
  */
 
 type Listener = () => void;

@@ -19,7 +19,7 @@ export function getWebGLSupport(): WebGLSupport {
   try {
     const canvas = document.createElement("canvas");
     // Three.js r187 only supports WebGL2; a WebGL1-only browser must get the
-    // 2D fallback rather than a canvas that fails on the first frame.
+    // explanatory fallback rather than a canvas that fails on the first frame.
     const context = canvas.getContext("webgl2");
 
     cached = context ? "supported" : "unsupported";

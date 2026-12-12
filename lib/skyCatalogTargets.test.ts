@@ -45,7 +45,7 @@ const visibleStars: SkyStar[] = [
 ];
 
 describe("buildCatalogTargets", () => {
-  it("keeps catalog objects above the mathematical horizon", () => {
+  it("positions every catalog object on the complete sphere", () => {
     const targets = buildCatalogTargets({
       objects: astronomicalObjects,
       location,
@@ -56,15 +56,15 @@ describe("buildCatalogTargets", () => {
       astronomicalObjects,
       location,
       winterNight,
-    ).filter((object) => object.position.altitude > 0);
+    );
 
     expect(targets.map((target) => target.id).sort()).toEqual(
       expected.map((object) => object.id).sort(),
     );
-    expect(targets.every((target) => target.altitude > 0)).toBe(true);
+    expect(targets.some((target) => target.altitude < 0)).toBe(true);
   });
 
-  it("drops objects below the mathematical horizon", () => {
+  it("keeps objects below the horizon and marks them blocked", () => {
     const sun = astronomicalObjects.find((object) => object.id === "sun");
     const andromeda = astronomicalObjects.find(
       (object) => object.id === "andromeda",
@@ -76,8 +76,12 @@ describe("buildCatalogTargets", () => {
       date: winterNight,
       horizon: { points: [] },
     });
+    const byId = new Map(targets.map((target) => [target.id, target]));
 
-    expect(targets.map((target) => target.id)).toEqual(["andromeda"]);
+    expect(targets.map((target) => target.id)).toEqual(["sun", "andromeda"]);
+    expect(byId.get("sun")!.altitude).toBeLessThan(0);
+    expect(byId.get("sun")!.blocked).toBe(true);
+    expect(byId.get("andromeda")!.blocked).toBe(false);
   });
 
   it("marks objects hidden by the measured horizon instead of dropping them", () => {
@@ -92,7 +96,7 @@ describe("buildCatalogTargets", () => {
     expect(targets.every((target) => target.blocked)).toBe(true);
   });
 
-  it("leaves objects unblocked when no horizon has been measured", () => {
+  it("does not block above-horizon objects when no horizon has been measured", () => {
     const targets = buildCatalogTargets({
       objects: astronomicalObjects,
       location,
@@ -100,7 +104,16 @@ describe("buildCatalogTargets", () => {
       horizon: { points: [] },
     });
 
-    expect(targets.every((target) => target.blocked === false)).toBe(true);
+    expect(
+      targets
+        .filter((target) => target.altitude > 0)
+        .every((target) => target.blocked === false),
+    ).toBe(true);
+    expect(
+      targets
+        .filter((target) => target.altitude < 0)
+        .every((target) => target.blocked === true),
+    ).toBe(true);
   });
 
   it("attaches current phase and angular size to planets and the Moon", () => {

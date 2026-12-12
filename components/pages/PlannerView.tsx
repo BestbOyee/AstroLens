@@ -400,7 +400,7 @@ export default function PlannerView() {
 
                 {currentEntry && (
                   <Link
-                    href={`/sky?view=3d&target=${encodeURIComponent(currentEntry.object.id)}`}
+                    href={`/sky?target=${encodeURIComponent(currentEntry.object.id)}`}
                     className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-observatory-gold underline underline-offset-2"
                   >
                     Find it in the 3D sky
@@ -498,7 +498,7 @@ export default function PlannerView() {
                           )}
 
                           <Link
-                            href={`/sky?view=3d&target=${encodeURIComponent(entry.object.id)}`}
+                            href={`/sky?target=${encodeURIComponent(entry.object.id)}`}
                             className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:bg-observatory-800 dark:text-observatory-text"
                           >
                             3D

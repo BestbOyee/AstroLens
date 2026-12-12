@@ -94,10 +94,11 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-semibold">Browsers and devices</h2>
         <p className="text-sm text-observatory-muted">
           AstroLens targets current Chrome, Safari, and Firefox on desktop and
-          mobile. The 3D dome needs WebGL; the 2D chart works without it. Camera,
-          device orientation, and geolocation require HTTPS (or localhost) and a
-          browser that exposes them — every one of those features has a manual
-          alternative.
+          mobile. The planetarium needs WebGL2; on a browser without it the sky
+          view explains the limitation and the rest of AstroLens still works.
+          Camera, device orientation, and geolocation require HTTPS (or
+          localhost) and a browser that exposes them — every one of those
+          features has a manual alternative.
         </p>
       </section>
 

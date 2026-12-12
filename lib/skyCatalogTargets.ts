@@ -1,10 +1,10 @@
 /**
- * Catalog targets for the 3D dome.
+ * Catalog targets for the 3D planetarium.
  *
- * The dome shows every catalog object above the mathematical horizon, not only
- * the recommended ones. Objects hidden by the observer's measured horizon are
- * kept and marked as blocked so the 3D view can style them instead of silently
- * dropping them.
+ * The dome is a complete sphere, so every catalog object is positioned,
+ * including objects below the mathematical horizon and below the observer's
+ * measured horizon. `blocked` records the geometric condition; the renderer
+ * dims sub-horizon objects instead of deleting them.
  */
 
 import { getCatalogPositions } from "@/lib/catalogPositions";
@@ -84,7 +84,7 @@ export function buildCatalogTargets({
       (object) =>
         Number.isFinite(object.position.altitude) &&
         Number.isFinite(object.position.azimuth) &&
-        object.position.altitude > 0 &&
+        object.position.altitude >= -90 &&
         object.position.altitude <= 90,
     )
     .map((object) => {

@@ -49,7 +49,7 @@ export default function RouteError({
           href="/sky"
           className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-4 text-sm font-medium text-observatory-text"
         >
-          Go to the sky chart
+          Open the planetarium
         </Link>
         <Link
           href="/settings#data"

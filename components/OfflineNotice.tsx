@@ -36,7 +36,7 @@ export default function OfflineNotice() {
       role="status"
       className="border-b border-amber-500/40 bg-amber-950/60 px-3 py-2 text-center text-xs text-amber-200"
     >
-      Offline — the chart, scores, and saved data still work. Weather and
+      Offline — the sky, scores, and saved data still work. Weather and
       satellite passes will refresh when you reconnect.
     </p>
   );

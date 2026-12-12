@@ -1,10 +1,11 @@
 /**
- * One horizontal-coordinate scene shared by the 2D chart and the 3D dome.
+ * One horizontal-coordinate scene for the whole celestial sphere.
  *
- * Both views receive the same visible stars, constellation segments, and
- * observing targets for a location and instant, so they cannot drift apart
- * through separate GMST or star tables. Astronomy is calculated here with
- * `getDeepSkyPosition`; renderers only project the returned altitude/azimuth.
+ * The goal is a complete sphere, not the visible half: stars, segments, and
+ * targets are kept across both hemispheres so the observer can look down as
+ * well as up. Astronomy is calculated here with `getDeepSkyPosition`;
+ * renderers only project the returned altitude/azimuth and decide how
+ * sub-horizon content should be dimmed.
  */
 
 import {
@@ -63,10 +64,10 @@ export interface BuildSkySceneOptions {
 }
 
 /**
- * Builds the visible scene. Stars at or below the mathematical horizon are
- * dropped, and a constellation segment is kept only when both endpoints are
- * visible. Refraction is the astronomy engine's normal atmospheric model,
- * the same one used for catalog-target positions.
+ * Builds the full-sphere scene. Refraction is the astronomy engine's normal
+ * atmospheric model, the same one used for catalog-target positions. No star,
+ * segment, or target is dropped for being below the mathematical horizon;
+ * the camera can reach the nadir, so the data must reach it too.
  */
 export function buildSkyScene({
   location,
@@ -98,7 +99,10 @@ export function buildSkyScene({
       date,
     );
 
-    if (position.altitude > 0) {
+    if (
+      Number.isFinite(position.altitude) &&
+      Number.isFinite(position.azimuth)
+    ) {
       visibleStars.push({ ...star, ...position });
     }
   }
@@ -131,7 +135,7 @@ export function buildSkyScene({
       (target) =>
         Number.isFinite(target.altitude) &&
         Number.isFinite(target.azimuth) &&
-        target.altitude > 0 &&
+        target.altitude >= -90 &&
         target.altitude <= 90,
     ),
   };

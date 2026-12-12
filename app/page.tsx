@@ -174,7 +174,7 @@ export default function Home() {
             href="/sky"
             className="inline-flex min-h-9 items-center text-xs font-medium text-observatory-gold"
           >
-            Sky chart
+            Open planetarium
           </Link>
         </div>
 

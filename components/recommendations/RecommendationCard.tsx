@@ -231,7 +231,7 @@ export function RecommendationCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Link
-          href={`/sky?view=3d&target=${encodeURIComponent(object.id)}`}
+          href={`/sky?target=${encodeURIComponent(object.id)}`}
           className="inline-flex min-h-11 items-center text-sm font-medium text-observatory-gold underline underline-offset-2 hover:text-observatory-text"
         >
           Open in 3D sky
@@ -405,7 +405,7 @@ export function RecommendationRow({
         )}
         {recommendation.visibilityStatus !== "below-horizon" && (
           <Link
-            href={`/sky?view=3d&target=${encodeURIComponent(object.id)}`}
+            href={`/sky?target=${encodeURIComponent(object.id)}`}
             className="inline-flex min-h-11 items-center text-xs font-medium text-observatory-gold underline underline-offset-2 hover:text-observatory-text"
           >
             Open 3D

@@ -16,16 +16,12 @@ import {
   evaluateObservingReport,
   type ObservingRecommendation,
 } from "@/lib/recommendations";
-import {
-  getCatalogPositions,
-  getPositionedCatalogObject,
-} from "@/lib/catalogPositions";
+import { getPositionedCatalogObject } from "@/lib/catalogPositions";
 import { getDeepSkyPosition } from "@/lib/astronomy";
 import {
   buildCatalogTargets,
   buildStarTargets,
   starTargetId,
-  STAR_TARGET_ID_PREFIX,
 } from "@/lib/skyCatalogTargets";
 import { buildSkyScene, type SkyScene } from "@/lib/skyScene";
 import { buildHorizonSilhouette } from "@/lib/skyHorizonSilhouette";
@@ -39,10 +35,8 @@ import {
   type ObservingWindow,
 } from "@/lib/observingWindows";
 import { createHourlyWeatherProvider } from "@/lib/hourlyWeather";
-import SkyMap from "@/components/SkyMap";
 import Sky3DLoader from "@/components/Sky3DLoader";
 import PlanetPanel from "@/components/sky/PlanetPanel";
-import SkyObjectFinder from "@/components/sky/SkyObjectFinder";
 import ConditionsPanel from "@/components/recommendations/ConditionsPanel";
 import {
   RecommendationCard,
@@ -119,10 +113,8 @@ export default function SkyPage() {
   const [previewOffsetMinutes, setPreviewOffsetMinutes] = useState(0);
   const skySearch = useUrlSearch();
   const skyParams = useMemo(() => new URLSearchParams(skySearch), [skySearch]);
-  const viewMode: "2d" | "3d" =
-    skyParams.get("view") === "3d" ? "3d" : "2d";
   const planetId = skyParams.get("planet");
-  /** The selected target lives in the URL, so both views read the same one. */
+  /** Selection lives in the URL so links can open the dome on a target. */
   const targetParam = skyParams.get("target");
 
   const { toggle: toggleSavedTarget, isSaved } = useSavedTargets();
@@ -262,9 +254,8 @@ export default function SkyPage() {
   }, [report, windows]);
 
   /**
-   * One scene for both views. Catalog targets are positioned on the route, so
-   * the 2D chart and the dome render the same stars, segments, and objects at
-   * the same instant instead of each building its own.
+   * Catalog targets are positioned here, not in the renderer, so the dome
+   * draws exactly the objects the route selected at this instant.
    */
   const catalogTargets = useMemo(
     () =>
@@ -291,7 +282,7 @@ export default function SkyPage() {
     });
   }, [referenceTime, location, catalogTargets]);
 
-  /** Named stars as selectable entries; the chart and the dome share this list. */
+  /** Named stars as selectable entries for the finder and details card. */
   const starTargets = useMemo(
     () => buildStarTargets({ stars: scene.stars, horizon }),
     [scene.stars, horizon],
@@ -303,8 +294,8 @@ export default function SkyPage() {
     [horizon],
   );
 
-  /** Recommendation scores annotate the chart; they never reposition a target. */
-  const chartScene = useMemo<SkyScene>(() => {
+  /** Recommendation scores annotate the selected target; they never move it. */
+  const scoredScene = useMemo<SkyScene>(() => {
     if (!report) return scene;
 
     const scoreById = new Map(
@@ -320,40 +311,15 @@ export default function SkyPage() {
     };
   }, [scene, report]);
 
-  /** Everything either view can select, for the chart's name search. */
-  const finderTargets = useMemo(
-    () => [...chartScene.targets, ...starTargets],
-    [chartScene.targets, starTargets],
-  );
-
-  /** Resolves a `?target=` link, including objects that have already set. */
-  const targetPosition = useMemo(() => {
-    if (!referenceTime || !targetParam) return undefined;
-
-    return getCatalogPositions(
-      [...astronomicalObjects],
-      location,
-      referenceTime,
-    ).find((object) => object.id === targetParam);
-  }, [referenceTime, targetParam, location]);
-
   const targetIsVisible =
     !targetParam ||
     scene.targets.some((target) => target.id === targetParam) ||
     starTargets.some((target) => target.id === targetParam);
 
-  /** A named-star deep link whose star has set has no target entry to show. */
-  const missingTargetStar =
-    targetParam?.startsWith(STAR_TARGET_ID_PREFIX) && !targetIsVisible
-      ? CATALOG_STARS.find(
-          (star) => starTargetId(star.name) === targetParam,
-        )
-      : undefined;
-
   /**
    * The selected target's next four hours, sampled by the same position
-   * function that placed its marker. The chart and the dome draw it as a
-   * dotted arc, so "can I still see it?" does not require moving the preview.
+   * function that placed its marker. The dome draws it as a dotted arc, so
+   * "can I still see it?" does not require moving the preview.
    */
   const selectedPath = useMemo(() => {
     if (!referenceTime || !targetParam || !targetIsVisible) return null;
@@ -394,11 +360,7 @@ export default function SkyPage() {
       (recommendation) => recommendation.visibilityStatus === "favorable",
     ).length ?? 0;
 
-  /** View, planet, and target selection stay in the URL so all are shareable. */
-  const changeView = (mode: "2d" | "3d") => {
-    updateUrl({ view: mode === "3d" ? "3d" : null });
-  };
-
+  /** Planet and target selection stay in the URL so all are shareable. */
   const selectTarget = (id: string | null) => {
     updateUrl({ target: id });
   };
@@ -412,11 +374,11 @@ export default function SkyPage() {
   };
 
   /**
-   * Switching to the dome from a planet sets the mode and the selection; the
-   * dome applies a target that arrives while it is already mounted.
+   * Opening a planet in the dome sets the selection; the dome applies a target
+   * that arrives while it is already mounted.
    */
   const openPlanetIn3D = (id: string) => {
-    updateUrl({ view: "3d", target: id, planet: null });
+    updateUrl({ target: id, planet: null });
   };
 
   return (
@@ -437,28 +399,6 @@ export default function SkyPage() {
                   })}`
                 : ""}
             </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Sky view"
-            className="flex rounded-lg border border-observatory-line bg-observatory-900 p-0.5"
-          >
-            {(["2d", "3d"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => changeView(mode)}
-                aria-pressed={viewMode === mode}
-                className={`min-h-10 rounded-md px-3 text-xs font-medium ${
-                  viewMode === mode
-                    ? "bg-observatory-950 text-observatory-gold"
-                    : "text-observatory-muted hover:text-observatory-text"
-                }`}
-              >
-                {mode === "2d" ? "2D chart" : "3D dome"}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -499,65 +439,16 @@ export default function SkyPage() {
           role="status"
           className="rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-xs text-observatory-muted"
         >
-          {targetPosition ? (
-            <>
-              <span className="font-medium text-observatory-text">
-                {targetPosition.name}
-              </span>{" "}
-              is below the horizon at the preview time (
-              {targetPosition.position.altitude.toFixed(0)}°), so nothing is
-              drawn for it. Move the preview time, or{" "}
-              <Link
-                href={`/objects/${targetPosition.id}`}
-                className="font-medium text-observatory-gold underline underline-offset-2 hover:text-[#ecd39d]"
-              >
-                see its next window
-              </Link>
-              .
-            </>
-          ) : missingTargetStar ? (
-            <>
-              <span className="font-medium text-observatory-text">
-                {missingTargetStar.name}
-              </span>{" "}
-              is below the horizon at the preview time, so nothing is drawn
-              for it. Move the preview time to see it.
-            </>
-          ) : (
-            <>No catalog object matches “{targetParam}”.</>
-          )}
+          No catalog object or named star matches “{targetParam}”.
         </p>
       )}
 
-      {viewMode === "2d" ? (
-        <section className="space-y-2" aria-label="Sky chart">
-          {referenceTime ? (
-            <SkyMap
-              scene={chartScene}
-              starTargets={starTargets}
-              horizonSilhouette={horizonSilhouette}
-              targetPath={selectedPath}
-              pathDescription={pathDescription}
-              selectedId={targetParam}
-              onSelect={selectTarget}
-              onOpenIn3D={(id) => updateUrl({ view: "3d", target: id })}
-              onOpenPlanet={openPlanet}
-            />
-          ) : (
-            <div className="flex h-80 items-center justify-center rounded-xl border border-observatory-line text-sm text-observatory-muted">
-              Calculating the current sky…
-            </div>
-          )}
-          {referenceTime && (
-            <SkyObjectFinder targets={finderTargets} onFocus={selectTarget} />
-          )}
-        </section>
-      ) : referenceTime ? (
+      {referenceTime ? (
         <Sky3DLoader
           previewTime={referenceTime}
           stars={scene.stars}
           constellationSegments={scene.constellationSegments}
-          targets={scene.targets}
+          targets={scoredScene.targets}
           starTargets={starTargets}
           horizonSilhouette={horizonSilhouette}
           targetPath={selectedPath}

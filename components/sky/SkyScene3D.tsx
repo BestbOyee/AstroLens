@@ -133,6 +133,38 @@ function SkyDome() {
   );
 }
 
+/**
+ * A translucent floor over the lower hemisphere. It is not terrain: it is a
+ * visual cue that the observer's ground lies below altitude 0, so sub-horizon
+ * stars read as below the ground instead of floating in open sky. It is
+ * deliberately translucent so the nadir and the lower half stay explorable.
+ */
+function GroundVeil() {
+  return (
+    <mesh renderOrder={2}>
+      <sphereGeometry
+        args={[
+          SKY_DOME_RADIUS * 0.993,
+          48,
+          12,
+          0,
+          Math.PI * 2,
+          Math.PI / 2,
+          Math.PI / 2,
+        ]}
+      />
+      <meshBasicMaterial
+        color="#04080f"
+        side={THREE.BackSide}
+        transparent
+        opacity={0.5}
+        depthTest={false}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
 const gridLabelTextures = new Map<string, LabelTexture>();
 
 function getGridLabelTexture(text: string): LabelTexture {
@@ -591,7 +623,11 @@ function StarField({
       positions[index * 3 + 1] = position.y;
       positions[index * 3 + 2] = position.z;
       sizes[index] = starSizePx(star.magnitude);
-      brightness[index] = starBrightness(star.magnitude);
+      // Stars below the mathematical horizon stay in the data and on the
+      // sphere, but the ground veil plus this dimming keep them subordinate
+      // to the part of the sky the observer can actually see.
+      brightness[index] =
+        starBrightness(star.magnitude) * (star.altitude < 0 ? 0.85 : 1);
       color.toArray(colors, index * 3);
     });
 
@@ -749,7 +785,12 @@ function StarLabels({
   fov: number;
   onSelectStar: (name: string) => void;
 }) {
-  const labeled = useMemo(() => selectLabeledStars(stars), [stars]);
+  // The full scene includes the lower hemisphere; labels belong to the sky
+  // above the ground, and labelling both halves would double the clutter.
+  const labeled = useMemo(
+    () => selectLabeledStars(stars.filter((star) => star.altitude > 0)),
+    [stars],
+  );
   const viewportHeight = useThree((state) => state.size.height);
   const labelHeight = spriteWorldHeight({
     screenPx: LABEL_SCREEN_PX.star,
@@ -828,7 +869,9 @@ function ConstellationNameLabels({
 
   return (
     <>
-      {labels.map((constellation) => {
+      {labels
+        .filter((constellation) => constellation.altitude > 0)
+        .map((constellation) => {
         const position = horizonToVector(
           Math.min(90, constellation.altitude + 1.5),
           constellation.azimuth,
@@ -1196,9 +1239,10 @@ function getTargetMarkerTexture(type: string): THREE.CanvasTexture {
 }
 
 /**
- * Catalog objects above the mathematical horizon. Blocked objects stay
- * visible and turn muted red instead of being removed. The marker symbol
- * identifies the object type; labels sit above the marker.
+ * Every catalog object on the sphere. Blocked objects stay visible and turn
+ * muted red; objects below the mathematical horizon are dimmed further so the
+ * lower hemisphere still reads as ground. The marker symbol identifies the
+ * object type; labels sit above the marker.
  */
 function TargetField({
   targets,
@@ -1246,6 +1290,7 @@ function TargetField({
               ? "#ece5d3"
               : TARGET_CLEAR_COLOR;
         const selected = target.id === selectedTargetId;
+        const belowHorizon = target.altitude < 0;
         const hasDisc =
           target.phaseFraction !== undefined &&
           target.angularDiameterArcsec !== undefined;
@@ -1312,7 +1357,9 @@ function TargetField({
                 }
                 color={color}
                 transparent
-                opacity={target.blocked ? 0.8 : 0.9}
+                opacity={
+                  belowHorizon ? 0.4 : target.blocked ? 0.8 : 0.9
+                }
                 depthTest={false}
                 depthWrite={false}
               />
@@ -1326,7 +1373,9 @@ function TargetField({
                 map={labelTexture.texture}
                 color={color}
                 transparent
-                opacity={target.blocked ? 0.72 : 0.9}
+                opacity={
+                  belowHorizon ? 0.32 : target.blocked ? 0.72 : 0.9
+                }
                 depthTest={false}
                 depthWrite={false}
               />
@@ -1355,6 +1404,50 @@ function createLabelTexture(text: string, color: string): THREE.CanvasTexture {
   texture.needsUpdate = true;
 
   return texture;
+}
+
+/**
+ * A quiet zenith marker so the overhead direction is identifiable without the
+ * grid. It sits just below 90° so the label stays readable at the pole.
+ */
+function ZenithReference({ fov }: { fov: number }) {
+  const viewportHeight = useThree((state) => state.size.height);
+  const labelHeight = spriteWorldHeight({
+    screenPx: 11,
+    radius: SKY_DOME_RADIUS * 0.9,
+    fovDegrees: fov,
+    viewportHeight,
+  });
+  const label = useMemo(
+    () =>
+      createTextLabel("ZENITH", {
+        color: "#8ea5bb",
+        fontPx: 32,
+        weight: 600,
+      }),
+    [],
+  );
+
+  useEffect(() => () => label.texture.dispose(), [label]);
+
+  // Just off the pole: at exactly 90° the billboard has no stable up.
+  const position = horizonToVector(86, 0, SKY_DOME_RADIUS * 0.9);
+
+  return (
+    <sprite
+      position={[position.x, position.y, position.z]}
+      scale={[labelHeight * label.aspect, labelHeight, 1]}
+      renderOrder={6}
+    >
+      <spriteMaterial
+        map={label.texture}
+        transparent
+        opacity={0.6}
+        depthTest={false}
+        depthWrite={false}
+      />
+    </sprite>
+  );
 }
 
 function CardinalLabels({ fov }: { fov: number }) {
@@ -1542,6 +1635,7 @@ export default function SkyScene3D({
     <>
       <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} motion={motion} />
       <SkyDome />
+      <GroundVeil />
       {showGrid && <SkyGrid fov={fov} />}
       <ConstellationLines segments={constellationSegments} />
       <StarField stars={stars} fov={fov} onSelectStar={onSelectStar} />
@@ -1571,6 +1665,7 @@ export default function SkyScene3D({
       <HorizonRing />
       <HorizonTicks />
       <CardinalLabels fov={fov} />
+      <ZenithReference fov={fov} />
     </>
   );
 }

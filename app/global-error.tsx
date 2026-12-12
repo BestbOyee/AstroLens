@@ -85,7 +85,7 @@ export default function GlobalError({
                 textDecoration: "none",
               }}
             >
-              Go to the sky chart
+              Open the planetarium
             </a>
           </div>
 

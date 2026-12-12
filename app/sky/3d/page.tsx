@@ -16,9 +16,7 @@ async function RedirectWithTarget({
   const target = typeof params.target === "string" ? params.target : null;
 
   redirect(
-    target
-      ? `/sky?view=3d&target=${encodeURIComponent(target)}`
-      : "/sky?view=3d",
+    target ? `/sky?target=${encodeURIComponent(target)}` : "/sky",
   );
 }
 

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { completeOnboarding, useOnboardingStatus } from "@/hooks/useOnboarding";
 
-const STEP_COUNT = 4;
+const STEP_COUNT = 5;
 
 export default function Onboarding() {
   const status = useOnboardingStatus();
@@ -174,6 +174,32 @@ export default function Onboarding() {
         )}
 
         {step === 3 && (
+          <div className="mt-2">
+            <h2 id="onboarding-title" className="text-xl font-semibold">
+              Look around a complete sky
+            </h2>
+            <p className="mt-2 text-sm text-observatory-muted">
+              The Sky view is a 3D planetarium, not a flat chart. Drag to look,
+              pinch to zoom, and on a phone use Enable motion to aim the dome
+              with the compass and tilt. Your measured horizon stays fixed
+              while the camera moves; sky below it is drawn dimmed, not hidden.
+            </p>
+            <p className="mt-2 text-xs text-observatory-muted">
+              Motion is optional and can be turned off at any time. Heading
+              accuracy depends on the device compass, so a north alignment step
+              is built in.
+            </p>
+            <Link
+              href="/sky"
+              onClick={close}
+              className="mt-4 inline-flex min-h-11 items-center rounded-full border border-observatory-line px-4 text-sm font-medium text-observatory-text"
+            >
+              Open the planetarium
+            </Link>
+          </div>
+        )}
+
+        {step === 4 && (
           <div className="mt-2">
             <h2 id="onboarding-title" className="text-xl font-semibold">
               The index is a comparison, not a probability

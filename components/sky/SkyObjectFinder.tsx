@@ -14,8 +14,8 @@ interface SkyObjectFinderProps {
  * Keyboard-reachable way to reach a catalog object or named catalog star:
  * type a name, then press Enter or Tab to the matching buttons. Every result
  * is a real button, so the pointer-only selection in the dome and on the chart
- * is not the only path. Both views pass the same targets and select the same
- * `?target=` id; only what follows the selection differs.
+ * is not the only path. Every search result selects the same `?target=` id
+ * the dome uses, including objects currently below the horizon.
  */
 export default function SkyObjectFinder({
   targets,
@@ -55,7 +55,7 @@ export default function SkyObjectFinder({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Name above your horizon"
+          placeholder="Object or star name"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}

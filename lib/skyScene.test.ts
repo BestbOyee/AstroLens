@@ -71,28 +71,19 @@ describe("buildSkyScene", () => {
     expect(polaris!.altitude).toBeLessThan(42);
   });
 
-  it("drops stars below the horizon and their constellation segments", () => {
+  it("keeps stars across both hemispheres for the complete sphere", () => {
     const scene = buildSkyScene({ location, date: summerNight });
-    const names = new Set(scene.stars.map((star) => star.name));
+    const byName = new Map(scene.stars.map((star) => [star.name, star]));
 
-    expect(names.has("Vega")).toBe(true);
-    expect(names.has("Rigel")).toBe(false);
-    expect(names.has("Betelgeuse")).toBe(false);
-
-    expect(
-      scene.constellationSegments.some(
-        (segment) => segment.constellation === "Orion",
-      ),
-    ).toBe(false);
-    expect(
-      scene.constellationSegments.some(
-        (segment) => segment.constellation === "Ursa Major",
-      ),
-    ).toBe(true);
+    expect(scene.stars).toHaveLength(CATALOG_STARS.length);
+    expect(byName.get("Vega")!.altitude).toBeGreaterThan(0);
+    expect(byName.get("Rigel")!.altitude).toBeLessThan(0);
+    expect(byName.get("Betelgeuse")!.altitude).toBeLessThan(0);
+    expect(byName.get("Betelgeuse")!.altitude).toBeGreaterThanOrEqual(-90);
   });
 
-  it("builds segments only between visible catalog stars", () => {
-    const scene = buildSkyScene({ location, date: winterNight });
+  it("builds constellation segments from the full catalog", () => {
+    const scene = buildSkyScene({ location, date: summerNight });
     const names = new Set(scene.stars.map((star) => star.name));
 
     expect(scene.constellationSegments.length).toBeGreaterThan(0);
@@ -100,12 +91,17 @@ describe("buildSkyScene", () => {
     for (const segment of scene.constellationSegments) {
       expect(names.has(segment.from.name)).toBe(true);
       expect(names.has(segment.to.name)).toBe(true);
-      expect(segment.from.altitude).toBeGreaterThan(0);
-      expect(segment.to.altitude).toBeGreaterThan(0);
     }
+
+    expect(
+      scene.constellationSegments.some(
+        (segment) =>
+          segment.from.altitude < 0 || segment.to.altitude < 0,
+      ),
+    ).toBe(true);
   });
 
-  it("filters targets that are not above the horizon", () => {
+  it("keeps targets below the horizon and drops invalid positions", () => {
     const scene = buildSkyScene({
       location,
       date: winterNight,
@@ -138,8 +134,12 @@ describe("buildSkyScene", () => {
       ],
     });
 
-    expect(scene.targets.map((target) => target.id)).toEqual(["above"]);
+    expect(scene.targets.map((target) => target.id)).toEqual([
+      "above",
+      "below",
+    ]);
     expect(scene.targets[0].blocked).toBe(true);
+    expect(scene.targets[1].altitude).toBe(-1);
   });
 
   it("supports a caller-provided catalog subset", () => {

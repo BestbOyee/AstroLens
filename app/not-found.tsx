@@ -15,7 +15,7 @@ export default function NotFound() {
       </h1>
       <p className="mt-3 text-sm text-observatory-muted">
         The link may be out of date. Everything in AstroLens lives in four views:
-        tonight&apos;s sky, the sky chart, the planner, and the journal.
+        tonight&apos;s sky, the planetarium, the planner, and the journal.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2">
@@ -29,7 +29,7 @@ export default function NotFound() {
           href="/sky"
           className="inline-flex min-h-11 items-center rounded-full border border-observatory-line px-4 text-sm font-medium text-observatory-text"
         >
-          Sky chart
+          Planetarium
         </Link>
         <Link
           href="/settings"

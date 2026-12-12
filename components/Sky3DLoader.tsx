@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
 import {
@@ -22,8 +21,8 @@ const SkyView3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[min(60vh,44rem)] min-h-80 items-center justify-center rounded-xl border border-observatory-line/80 bg-observatory-950 text-sm text-observatory-muted max-[359px]:h-80 sm:h-[min(68vh,44rem)]">
-        Loading the 3D sky renderer…
+      <div className="flex h-[min(64dvh,44rem)] min-h-80 items-center justify-center rounded-xl border border-observatory-line/80 bg-observatory-950 text-sm text-observatory-muted max-[359px]:h-80 sm:h-[min(70dvh,44rem)]">
+        Loading the planetarium…
       </div>
     ),
   },
@@ -32,18 +31,19 @@ const SkyView3D = dynamic(
 function Sky3DFallback() {
   return (
     <section className="space-y-3 rounded-xl border border-observatory-line/80 bg-observatory-900 p-5 text-observatory-text sm:p-6">
-      <h2 className="text-lg font-semibold">3D sky is unavailable</h2>
+      <h2 className="text-lg font-semibold">The planetarium needs WebGL</h2>
       <p className="max-w-2xl text-sm text-observatory-muted">
-        This browser or device does not expose WebGL, so the 3D renderer was
-        not loaded. The 2D sky chart uses the same astronomy data and works
-        everywhere.
+        This browser or device does not expose the WebGL2 context the
+        planetarium renderer needs, so the dome cannot be drawn here. The rest
+        of AstroLens still works: recommendations, planning, object details,
+        the horizon editor, and the journal use the same astronomy engine and
+        do not require WebGL.
       </p>
-      <Link
-        href="/sky"
-        className="inline-flex min-h-11 items-center rounded-lg border border-observatory-line bg-observatory-950 px-4 py-2 text-sm font-medium text-observatory-gold hover:border-observatory-gold/50"
-      >
-        Open the 2D sky chart
-      </Link>
+      <p className="max-w-2xl text-xs text-observatory-muted">
+        Try a current version of Safari, Chrome, or Firefox with hardware
+        acceleration enabled. On iOS, WebGL is available in Safari and every
+        browser that uses its engine.
+      </p>
     </section>
   );
 }
@@ -70,7 +70,7 @@ export default function Sky3DLoader({
   stars: SkyStar[];
   constellationSegments: SkyConstellationSegment[];
   targets: SkyTarget[];
-  /** Built from the shared scene by the route, so both views share one list. */
+  /** Built from the shared scene by the route, not by the renderer. */
   starTargets: SkyTarget[];
   horizonSilhouette: HorizonSilhouette;
   targetPath: SkyTargetPath | null;
@@ -87,8 +87,8 @@ export default function Sky3DLoader({
 
   if (support === "unknown") {
     return (
-      <div className="flex h-[min(60vh,44rem)] min-h-80 items-center justify-center rounded-xl border border-observatory-line/80 bg-observatory-950 text-sm text-observatory-muted max-[359px]:h-80 sm:h-[min(68vh,44rem)]">
-        Preparing the 3D sky…
+      <div className="flex h-[min(64dvh,44rem)] min-h-80 items-center justify-center rounded-xl border border-observatory-line/80 bg-observatory-950 text-sm text-observatory-muted max-[359px]:h-80 sm:h-[min(70dvh,44rem)]">
+        Preparing the planetarium…
       </div>
     );
   }

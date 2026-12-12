@@ -27,7 +27,7 @@ function formatTime(date: Date): string {
 }
 
 /**
- * The same evaluation pipeline as the Sky chart, run for one object, so the
+ * The same evaluation pipeline as the planetarium, run for one object, so the
  * detail page cannot disagree with the card that linked here.
  */
 export default function ObjectVisibility({
@@ -110,7 +110,7 @@ export default function ObjectVisibility({
 
       <div className="flex flex-wrap gap-2">
         <Link
-          href={`/sky?view=3d&target=${encodeURIComponent(object.id)}`}
+          href={`/sky?target=${encodeURIComponent(object.id)}`}
           className="inline-flex min-h-11 items-center rounded-lg border border-observatory-line px-3 text-xs font-medium text-observatory-text"
         >
           Show in 3D
@@ -119,7 +119,7 @@ export default function ObjectVisibility({
           href="/sky"
           className="inline-flex min-h-11 items-center rounded-lg border border-observatory-line px-3 text-xs font-medium text-observatory-text"
         >
-          Sky chart
+          Open in sky
         </Link>
         <Link
           href={`/journal?object=${encodeURIComponent(object.id)}`}

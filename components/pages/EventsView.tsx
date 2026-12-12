@@ -134,7 +134,7 @@ function EventCard({ event }: { event: AstronomyEvent }) {
       <div className="mt-2 flex flex-wrap gap-2">
         {event.skyTargetId && (
           <Link
-            href={`/sky?view=3d&target=${encodeURIComponent(event.skyTargetId)}`}
+            href={`/sky?target=${encodeURIComponent(event.skyTargetId)}`}
             className="inline-flex min-h-11 items-center rounded-full border border-observatory-gold/50 px-3 text-xs font-medium text-observatory-gold hover:bg-observatory-gold/10"
           >
             Open in 3D sky

@@ -134,9 +134,9 @@ function PlanetEventNote({
  * A camera-at-the-centre sky dome. Drag looks around, pinch or scroll changes
  * the field of view, and nothing rotates on its own.
  *
- * The scene, the reference time, and the selection come from the Sky route so
- * the 2D chart and the dome cannot disagree about where or when they are. This
- * component owns only the camera, the field of view, and the layer toggles.
+ * The scene, the reference time, and the selection come from the Sky route,
+ * and astronomy is never recalculated here. This component owns only the
+ * camera, the field of view, and the layer toggles.
  */
 export default function SkyView3D({
   previewTime,
@@ -257,7 +257,7 @@ export default function SkyView3D({
 
   /**
    * Drag state is keyed to the selection it was made under. A selection that
-   * arrives from elsewhere (a deep link, the finder, the 2D chart) has no
+   * arrives from elsewhere (a deep link, the finder, another page) has no
    * matching drag state, so the camera falls back to centring that target.
    * Selecting a marker records the current angles first, which is why a tap
    * never moves the sky under the finger.
@@ -291,7 +291,11 @@ export default function SkyView3D({
     selectedTarget?.phaseFraction !== undefined ? selectedTarget.id : null;
 
   const constellationLabels = useMemo(
-    () => buildConstellationLabels(CONSTELLATIONS, stars),
+    () =>
+      buildConstellationLabels(
+        CONSTELLATIONS,
+        stars.filter((star) => star.altitude > 0),
+      ),
     [stars],
   );
 
@@ -652,8 +656,8 @@ export default function SkyView3D({
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Interactive 3D sky dome with catalog stars, constellation lines, catalog objects, and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to both sky views."
-        className="relative h-[min(60vh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(68vh,44rem)]"
+        aria-label="Interactive 3D planetarium of the complete celestial sphere, with catalog stars, constellation lines, catalog objects above and below the horizon (dimmed below it), and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to the whole sky."
+        className="relative h-[min(64dvh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(70dvh,44rem)]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endPointer}
@@ -803,11 +807,20 @@ export default function SkyView3D({
               </p>
             )}
 
+            {selectedTarget.score !== undefined && (
+              <p className="mt-2 text-[10px] leading-4 text-observatory-muted">
+                Observing index {selectedTarget.score.toFixed(0)}/100 — a
+                comparison with other targets, not a probability of seeing it.
+              </p>
+            )}
+
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="min-w-0 truncate text-[11px] text-observatory-muted">
-                {selectedTarget.blocked
-                  ? "Below your measured horizon"
-                  : "Above your measured horizon"}
+                {selectedTarget.altitude < 0
+                  ? "Below the horizon at this time"
+                  : selectedTarget.blocked
+                    ? "Hidden by your measured horizon"
+                    : "Above your measured horizon"}
               </span>
               <div className="flex shrink-0 items-center gap-2">
                 <button
@@ -875,15 +888,18 @@ export default function SkyView3D({
 
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="group"
-          aria-label="Sky layers"
-          className="flex flex-wrap items-center gap-1.5"
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <details
+          className="rounded-lg border border-observatory-line/70 bg-observatory-900/40 px-3"
         >
-          <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-observatory-muted">
-            Layers
-          </span>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-observatory-muted [&::-webkit-details-marker]:hidden">
+            Layers &amp; labels
+          </summary>
+          <div
+            role="group"
+            aria-label="Sky layers"
+            className="flex flex-wrap items-center gap-1.5 pb-2"
+          >
           <button
             type="button"
             onClick={() => setShowGrid((current) => !current)}
@@ -936,7 +952,8 @@ export default function SkyView3D({
           >
             Const.
           </button>
-        </div>
+          </div>
+        </details>
 
         <div className="flex flex-wrap gap-2">
           <button
@@ -1012,8 +1029,8 @@ export default function SkyView3D({
       <div className="space-y-1.5 text-xs text-observatory-muted">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <p>
-            Same refracted sky model as the 2D chart, evaluated at the preview
-            time.
+            Same refracted sky model as the rest of AstroLens, evaluated at the
+            preview time.
           </p>
           <p className="tabular-nums">
             {location.latitude.toFixed(2)}°,{" "}
