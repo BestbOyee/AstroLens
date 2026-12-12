@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { CatalogStar } from "@/data/stars";
 import {
   LABELED_STAR_MAGNITUDE_LIMIT,
+  MID_ZOOM_STAR_MAGNITUDE_LIMIT,
+  NARROW_ZOOM_STAR_MAGNITUDE_LIMIT,
+  labelMagnitudeLimitForFov,
   selectLabeledStars,
 } from "@/lib/starLabels";
 
@@ -42,5 +45,31 @@ describe("selectLabeledStars", () => {
 
   it("returns an empty list for an empty scene", () => {
     expect(selectLabeledStars([])).toEqual([]);
+  });
+
+  it("reveals fainter labels as the field of view narrows", () => {
+    expect(labelMagnitudeLimitForFov(95)).toBe(LABELED_STAR_MAGNITUDE_LIMIT);
+    expect(labelMagnitudeLimitForFov(70)).toBe(
+      MID_ZOOM_STAR_MAGNITUDE_LIMIT,
+    );
+    expect(labelMagnitudeLimitForFov(45)).toBe(
+      NARROW_ZOOM_STAR_MAGNITUDE_LIMIT,
+    );
+    expect(labelMagnitudeLimitForFov(35)).toBe(
+      NARROW_ZOOM_STAR_MAGNITUDE_LIMIT,
+    );
+    expect(labelMagnitudeLimitForFov(Number.NaN)).toBe(
+      LABELED_STAR_MAGNITUDE_LIMIT,
+    );
+  });
+
+  it("applies a caller-provided magnitude limit", () => {
+    const stars = [star("Vega", 0.03), star("Faint", 2.2)];
+
+    expect(
+      selectLabeledStars(stars, NARROW_ZOOM_STAR_MAGNITUDE_LIMIT).map(
+        (entry) => entry.name,
+      ),
+    ).toEqual(["Vega", "Faint"]);
   });
 });

@@ -12,7 +12,10 @@ import {
   starBrightness,
   starSizePx,
 } from "@/lib/skyLabelMetrics";
-import { selectLabeledStars } from "@/lib/starLabels";
+import {
+  labelMagnitudeLimitForFov,
+  selectLabeledStars,
+} from "@/lib/starLabels";
 import { horizonToVector } from "@/lib/skyCoordinates";
 import {
   quaternionToView,
@@ -85,6 +88,7 @@ interface SkyScene3DProps extends CameraOrientationProps {
   showHorizon: boolean;
   showStarNames: boolean;
   showConstellationNames: boolean;
+  showGround: boolean;
   selectedTargetId: string | null;
   onSelectTarget: (id: string) => void;
   onSelectStar: (name: string) => void;
@@ -582,10 +586,12 @@ function StarField({
   stars,
   fov,
   onSelectStar,
+  dimBelowHorizon,
 }: {
   stars: SkyStar[];
   fov: number;
   onSelectStar: (name: string) => void;
+  dimBelowHorizon: boolean;
 }) {
   const height = useThree((state) => state.size.height);
   const dpr = useThree((state) => state.viewport.dpr);
@@ -627,7 +633,8 @@ function StarField({
       // sphere, but the ground veil plus this dimming keep them subordinate
       // to the part of the sky the observer can actually see.
       brightness[index] =
-        starBrightness(star.magnitude) * (star.altitude < 0 ? 0.85 : 1);
+        starBrightness(star.magnitude) *
+        (dimBelowHorizon && star.altitude < 0 ? 0.85 : 1);
       color.toArray(colors, index * 3);
     });
 
@@ -650,7 +657,7 @@ function StarField({
     );
 
     return nextGeometry;
-  }, [stars]);
+  }, [stars, dimBelowHorizon]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -787,9 +794,14 @@ function StarLabels({
 }) {
   // The full scene includes the lower hemisphere; labels belong to the sky
   // above the ground, and labelling both halves would double the clutter.
+  const magnitudeLimit = labelMagnitudeLimitForFov(fov);
   const labeled = useMemo(
-    () => selectLabeledStars(stars.filter((star) => star.altitude > 0)),
-    [stars],
+    () =>
+      selectLabeledStars(
+        stars.filter((star) => star.altitude > 0),
+        magnitudeLimit,
+      ),
+    [stars, magnitudeLimit],
   );
   const viewportHeight = useThree((state) => state.size.height);
   const labelHeight = spriteWorldHeight({
@@ -1627,6 +1639,7 @@ export default function SkyScene3D({
   showHorizon,
   showStarNames,
   showConstellationNames,
+  showGround,
   selectedTargetId,
   onSelectTarget,
   onSelectStar,
@@ -1635,10 +1648,15 @@ export default function SkyScene3D({
     <>
       <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} motion={motion} />
       <SkyDome />
-      <GroundVeil />
+      {showGround && <GroundVeil />}
       {showGrid && <SkyGrid fov={fov} />}
       <ConstellationLines segments={constellationSegments} />
-      <StarField stars={stars} fov={fov} onSelectStar={onSelectStar} />
+      <StarField
+        stars={stars}
+        fov={fov}
+        onSelectStar={onSelectStar}
+        dimBelowHorizon={showGround}
+      />
       {showStarNames && (
         <StarLabels
           stars={stars}

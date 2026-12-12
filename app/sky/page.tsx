@@ -117,6 +117,12 @@ export default function SkyPage() {
   /** Selection lives in the URL so links can open the dome on a target. */
   const targetParam = skyParams.get("target");
 
+  // Old share links carried ?view=2d|3d. The planetarium is the only sky view
+  // now; drop the obsolete parameter instead of leaving it in the address bar.
+  useEffect(() => {
+    if (skyParams.has("view")) updateUrl({ view: null });
+  }, [skyParams]);
+
   const { toggle: toggleSavedTarget, isSaved } = useSavedTargets();
 
   const saveControls = useMemo<SaveControls>(

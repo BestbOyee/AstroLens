@@ -226,6 +226,7 @@ export default function SkyView3D({
   const [fov, setFov] = useState(DEFAULT_FOV);
   const [showGrid, setShowGrid] = useState(false);
   const [showHorizon, setShowHorizon] = useState(true);
+  const [showGround, setShowGround] = useState(true);
   const [showStarNames, setShowStarNames] = useState(false);
   const [showConstellationNames, setShowConstellationNames] =
     useState(false);
@@ -656,7 +657,7 @@ export default function SkyView3D({
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Interactive 3D planetarium of the complete celestial sphere, with catalog stars, constellation lines, catalog objects above and below the horizon (dimmed below it), and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to the whole sky."
+        aria-label="Interactive 3D planetarium of the complete celestial sphere, with catalog stars, constellation lines, catalog objects above and below the horizon (dimmed below it, with an optional ground veil), and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to the whole sky."
         className="relative h-[min(64dvh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(70dvh,44rem)]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -699,6 +700,7 @@ export default function SkyView3D({
             constellationLabels={constellationLabels}
             showGrid={showGrid}
             showHorizon={showHorizon}
+            showGround={showGround}
             showStarNames={showStarNames}
             showConstellationNames={showConstellationNames}
             selectedTargetId={selectedTargetId}
@@ -925,6 +927,19 @@ export default function SkyView3D({
             }`}
           >
             Horizon
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGround((current) => !current)}
+            aria-pressed={showGround}
+            title="Show the translucent ground over the lower hemisphere, or reveal the full sphere below the horizon"
+            className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
+              showGround
+                ? "border-observatory-gold/55 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+            }`}
+          >
+            Ground
           </button>
           <button
             type="button"
