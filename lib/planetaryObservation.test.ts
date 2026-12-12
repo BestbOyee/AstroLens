@@ -25,13 +25,15 @@ const JUPITER = PLANETS.find((planet) => planet.id === "jupiter")!;
 const SATURN = PLANETS.find((planet) => planet.id === "saturn")!;
 
 describe("planet catalog", () => {
-  it("lists the five bright planets with physical radii", () => {
+  it("lists every catalog planet with physical radii", () => {
     expect(PLANETS.map((planet) => planet.id)).toEqual([
       "mercury",
       "venus",
       "mars",
       "jupiter",
       "saturn",
+      "uranus",
+      "neptune",
     ]);
 
     for (const planet of PLANETS) {

@@ -56,7 +56,7 @@ describe("catalog positions", () => {
       fixedDate
     );
 
-    expect(results.length).toBe(7);
+    expect(results.length).toBe(9);
     expect(results.every((object) => object.position)).toBe(true);
   });
 
@@ -67,10 +67,14 @@ it("calculates positions for both planets and deep-sky objects", () => {
     fixedDate
   );
 
-  expect(results.length).toBe(10);
+  expect(results.length).toBe(22);
 
   expect(
     results.some((object) => object.id === "mars")
+  ).toBe(true);
+
+  expect(
+    results.some((object) => object.id === "neptune")
   ).toBe(true);
 
   expect(
@@ -84,6 +88,38 @@ it("calculates positions for both planets and deep-sky objects", () => {
   expect(
     results.some((object) => object.id === "pleiades")
   ).toBe(true);
+});
+
+it("gives every catalog entry a unique id and a position", () => {
+  const ids = astronomicalObjects.map((object) => object.id);
+
+  expect(new Set(ids).size).toBe(ids.length);
+
+  const results = getCatalogPositions(
+    astronomicalObjects,
+    location,
+    fixedDate
+  );
+
+  expect(results).toHaveLength(astronomicalObjects.length);
+});
+
+it("keeps deep-sky coordinates and published sizes inside their ranges", () => {
+  const deepSky = astronomicalObjects.filter(
+    (object) => object.rightAscension !== undefined
+  );
+
+  expect(deepSky.length).toBe(13);
+
+  for (const object of deepSky) {
+    expect(object.rightAscension).toBeGreaterThanOrEqual(0);
+    expect(object.rightAscension).toBeLessThan(24);
+    expect(object.declination).toBeGreaterThanOrEqual(-90);
+    expect(object.declination).toBeLessThanOrEqual(90);
+    expect(object.angularWidthArcminutes).toBeGreaterThan(0);
+    expect(object.angularHeightArcminutes).toBeGreaterThan(0);
+    expect(object.angularSizeSource).toBeTruthy();
+  }
 });
 
 });

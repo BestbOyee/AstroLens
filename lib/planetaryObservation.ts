@@ -72,6 +72,22 @@ export const PLANETS: PlanetDefinition[] = [
     description:
       "Its ring system dominates the view; the ring tilt changes slowly over the planet's 29-year orbit.",
   },
+  {
+    id: "uranus",
+    body: Astronomy.Body.Uranus,
+    name: "Uranus",
+    radiusKm: 25559,
+    description:
+      "A tipped ice giant with an almost featureless disc; its 98° axial tilt gives it seasons unlike any other planet's.",
+  },
+  {
+    id: "neptune",
+    body: Astronomy.Body.Neptune,
+    name: "Neptune",
+    radiusKm: 24764,
+    description:
+      "A distant ice giant with a small blue disc and the fastest winds measured in the solar system.",
+  },
 ];
 
 /**

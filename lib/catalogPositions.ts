@@ -23,6 +23,8 @@ export function getAstronomyBody(
     Mars: Astronomy.Body.Mars,
     Jupiter: Astronomy.Body.Jupiter,
     Saturn: Astronomy.Body.Saturn,
+    Uranus: Astronomy.Body.Uranus,
+    Neptune: Astronomy.Body.Neptune,
   };
 
   return supportedBodies[bodyName] ?? null;

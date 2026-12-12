@@ -239,10 +239,10 @@ The app ships one dark theme: `<html class="dark">` plus `@custom-variant dark (
 
 - `getBodyPosition(body, location, date)` — builds an `Astronomy.Observer`, calls `Astronomy.Equator(..., ofdate=true, aberration=true)` then `Astronomy.Horizon(...)`, normalizes azimuth.
 - `getDeepSkyPosition(ra, dec, location, date)` — validates RA ∈ [0, 24) and Dec ∈ [−90, 90] and throws otherwise; feeds fixed J2000-ish coordinates straight into `Astronomy.Horizon`.
-- `getCatalogPositions(objects, location, date)` — splits the catalog: entries with `body` go through the solar-system path (`getSolarSystemPositions`), entries with RA/Dec through the deep-sky path (`getDeepSkyPositions`). Objects with neither are dropped. The current catalog yields 7 solar-system + 3 deep-sky = 10 positioned objects (`lib/catalogPositions.test.ts` pins these counts).
+- `getCatalogPositions(objects, location, date)` — splits the catalog: entries with `body` go through the solar-system path (`getSolarSystemPositions`), entries with RA/Dec through the deep-sky path (`getDeepSkyPositions`). Objects with neither are dropped. The current catalog yields 9 solar-system + 13 deep-sky = 22 positioned objects (`lib/catalogPositions.test.ts` pins these counts).
 - `lib/deepSky.ts#getDeepSkyObjectPosition` is an earlier duplicate of the same math and is **not imported anywhere** — dead code kept from an earlier commit.
 
-The catalog (`data/objects.ts`) contains: Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Andromeda Galaxy, Orion Nebula, Pleiades.
+The catalog (`data/objects.ts`) contains: Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, and thirteen deep-sky objects — Andromeda Galaxy, Triangulum Galaxy, Whirlpool Galaxy, Orion Nebula, Crab Nebula, Lagoon Nebula, Dumbbell Nebula, Ring Nebula, Pleiades, Beehive Cluster, Hercules Cluster, Omega Centauri, 47 Tucanae. Deep-sky entries carry J2000 right ascension and declination, a published V magnitude, published angular dimensions, and the catalog those dimensions came from; nothing is interpolated or estimated.
 
 ### 6.2 Horizon interpolation (`lib/horizon.ts`)
 
@@ -350,7 +350,7 @@ Records are self-contained snapshots: the object name and type, telescope and ey
 ### 6.5 Light pollution and object profiles
 
 - `getLightPollutionFactor({ bortleClass })` validates an **integer** 1–9 (throws otherwise) and returns the `base` factor above. Tests pin 1 → 1, 5 → 0.6, 9 → 0.2.
-- `objectProfiles` holds `Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, stars, galaxy, nebula, cluster`, each with a catalog magnitude, a `minimumUsefulAltitude` (5–25°), and a `lightPollutionSensitivity` (0 for the Sun → 1 for galaxies).
+- `objectProfiles` holds `Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, stars, galaxy, nebula, cluster`, each with a catalog magnitude, a `minimumUsefulAltitude` (5–25°), and a `lightPollutionSensitivity` (0 for the Sun → 1 for galaxies). Uranus and Neptune use the `minimumUsefulAltitude` of 25° that their low surface brightness needs, so they rank as reachable only when high in a dark sky.
 
 ### 6.6 2D sky chart (removed in Phase A)
 

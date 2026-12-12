@@ -43,7 +43,7 @@ npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
 npm run typecheck  # next typegen, then tsc --noEmit
-npm run test:run   # Vitest, one pass (517 tests, ~1.6s)
+npm run test:run   # Vitest, one pass (519 tests, ~1.6s)
 npm test           # Vitest watch mode
 ```
 
@@ -174,7 +174,7 @@ The saved observing list (`lib/observingList.ts`, `hooks/useSavedTargets.ts`) st
 
 The legacy `analyzeHorizonVisibility` still has its own single-body formula for `/test-astronomy`: `round(100 · altitudeFactor · darknessFactor · lightPollutionFactor · clearanceFactor)` with a hard geometric zero. Do not wire it back into `/sky`.
 
-Tests pin the 7/10 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2), horizon interpolation including 0°/360° wraparound, hard geometric gates, weather/Moon/equipment monotonicity, missing-weather behavior, descending ordering, and category contents. Update tests when semantics legitimately change; never weaken them to make a change pass.
+Tests pin the 9/22 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2), horizon interpolation including 0°/360° wraparound, hard geometric gates, weather/Moon/equipment monotonicity, missing-weather behavior, descending ordering, and category contents. Update tests when semantics legitimately change; never weaken them to make a change pass.
 
 ## Scanner invariants
 
@@ -247,7 +247,7 @@ Tests pin the 7/10 catalog counts, Bortle factors (1 → 1, 5 → 0.6, 9 → 0.2
 ## Verification expectations
 
 - Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint passes with only three deliberate data-URL `<img>` warnings; do not silence them with suppressions or config downgrades, and do not add new errors. Stored settings and saved sites are read through `useSyncExternalStore` rather than hydration effects, so they keep lint clean.
-- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky?target=<id>` opening the target card with a selected ring. The current 517 tests do not cover the DOM or WebGL.
+- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky?target=<id>` opening the target card with a selected ring. The current 519 tests do not cover the DOM or WebGL.
 - Motion view cannot be verified by unit tests alone. `lib/deviceOrientation.test.ts` cross-checks the camera axis against the W3C rotation matrix, and `lib/skyOrientation.test.ts` pins pole behaviour and shortest-arc smoothing. In a browser, dispatch synthetic `DeviceOrientationEvent`s (absolute, alpha 0/270/180/90 with beta 90) and confirm the HUD follows the cardinal directions; then check a rotated `screen.orientation`, the zenith/nadir, the denial and no-reading fallbacks, and that a drag does not move a sensor-driven view. Real phone hardware, iOS permission prompts, magnetic interference and HTTPS behaviour still need physical devices; do not claim them from emulation.
 - For page/component changes, load the route against `npm run dev` (or `npm run build` + `npm start`) and check for the Next error overlay / "Application error" in the HTML. All routes currently render, and unknown object ids return the 404 page.
 - For the 3D view, verify the WebGL context and drag/reset behaviour in a real browser; headless Chrome needs SwiftShader flags (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`). Also confirm `/sky` still loads **no** chunk containing Three. Dismiss onboarding (set `astrolens-onboarding-v1`) before driving the dome: the modal correctly blocks touch, and a drag test that skips this will report a false failure.

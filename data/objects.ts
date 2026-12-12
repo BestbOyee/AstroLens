@@ -1,6 +1,14 @@
-
 import type { AstronomicalObject } from "@/types/astronomy";
 
+/**
+ * Catalog of selectable objects.
+ *
+ * Positions for deep-sky entries are J2000 right ascension (hours) and
+ * declination (degrees). Visual magnitudes and apparent dimensions are the
+ * published catalog values, and `angularSizeSource` records which catalog a
+ * size came from. Solar-system objects are positioned by astronomy-engine at
+ * request time, so only a representative magnitude is stored.
+ */
 export const astronomicalObjects: AstronomicalObject[] = [
   {
     id: "sun",
@@ -73,6 +81,28 @@ export const astronomicalObjects: AstronomicalObject[] = [
     lightPollutionSensitivity: 0.3,
   },
   {
+    id: "uranus",
+    name: "Uranus",
+    type: "planet",
+    body: "Uranus",
+    magnitude: 5.7,
+    description:
+      "An ice giant that shows a small, pale disc. It sits near the naked-eye limit under dark skies and needs a chart to identify.",
+    bestViewingAltitude: 25,
+    lightPollutionSensitivity: 0.8,
+  },
+  {
+    id: "neptune",
+    name: "Neptune",
+    type: "planet",
+    body: "Neptune",
+    magnitude: 7.8,
+    description:
+      "The farthest planet, a tiny blue disc that needs dark skies, a chart, and high magnification.",
+    bestViewingAltitude: 25,
+    lightPollutionSensitivity: 0.9,
+  },
+  {
     id: "andromeda",
     name: "Andromeda Galaxy",
     type: "galaxy",
@@ -90,6 +120,36 @@ export const astronomicalObjects: AstronomicalObject[] = [
     angularSizeSource: "Messier catalog (M31)",
   },
   {
+    id: "triangulum-galaxy",
+    name: "Triangulum Galaxy",
+    type: "galaxy",
+    magnitude: 5.7,
+    description:
+      "A large face-on spiral with very low surface brightness; it rewards dark skies and wide fields more than aperture.",
+    bestViewingAltitude: 30,
+    lightPollutionSensitivity: 1,
+    rightAscension: 1.563889,
+    declination: 30.660194,
+    angularWidthArcminutes: 70.8,
+    angularHeightArcminutes: 41.7,
+    angularSizeSource: "Messier catalog (M33)",
+  },
+  {
+    id: "whirlpool-galaxy",
+    name: "Whirlpool Galaxy",
+    type: "galaxy",
+    magnitude: 8.4,
+    description:
+      "A face-on spiral interacting with a smaller companion; both cores are visible in moderate apertures under dark skies.",
+    bestViewingAltitude: 30,
+    lightPollutionSensitivity: 1,
+    rightAscension: 13.497972,
+    declination: 47.195278,
+    angularWidthArcminutes: 11.2,
+    angularHeightArcminutes: 6.9,
+    angularSizeSource: "Messier catalog (M51)",
+  },
+  {
     id: "orion-nebula",
     name: "Orion Nebula",
     type: "nebula",
@@ -105,6 +165,66 @@ export const astronomicalObjects: AstronomicalObject[] = [
     angularSizeSource: "Messier catalog (M42)",
   },
   {
+    id: "crab-nebula",
+    name: "Crab Nebula",
+    type: "nebula",
+    magnitude: 8.4,
+    description:
+      "The remnant of the supernova recorded in 1054, a small oval nebula that needs moderate magnification to show shape.",
+    bestViewingAltitude: 25,
+    lightPollutionSensitivity: 0.9,
+    rightAscension: 5.575528,
+    declination: 22.0145,
+    angularWidthArcminutes: 7,
+    angularHeightArcminutes: 4.8,
+    angularSizeSource: "Messier catalog (M1)",
+  },
+  {
+    id: "lagoon-nebula",
+    name: "Lagoon Nebula",
+    type: "nebula",
+    magnitude: 4.6,
+    description:
+      "A bright emission nebula with an embedded star cluster, spanning well over a degree in Sagittarius.",
+    bestViewingAltitude: 20,
+    lightPollutionSensitivity: 0.7,
+    rightAscension: 18.060278,
+    declination: -24.386667,
+    angularWidthArcminutes: 90,
+    angularHeightArcminutes: 40,
+    angularSizeSource: "Messier catalog (M8)",
+  },
+  {
+    id: "dumbbell-nebula",
+    name: "Dumbbell Nebula",
+    type: "nebula",
+    magnitude: 7.4,
+    description:
+      "A bright planetary nebula whose two-lobed shape is visible at low to moderate magnification.",
+    bestViewingAltitude: 25,
+    lightPollutionSensitivity: 0.8,
+    rightAscension: 19.993417,
+    declination: 22.721139,
+    angularWidthArcminutes: 8,
+    angularHeightArcminutes: 5.6,
+    angularSizeSource: "Messier catalog (M27)",
+  },
+  {
+    id: "ring-nebula",
+    name: "Ring Nebula",
+    type: "nebula",
+    magnitude: 8.8,
+    description:
+      "A small planetary nebula with high surface brightness; at moderate magnification it shows a ring around a faint centre.",
+    bestViewingAltitude: 25,
+    lightPollutionSensitivity: 0.7,
+    rightAscension: 18.893083,
+    declination: 33.029167,
+    angularWidthArcminutes: 3.8,
+    angularHeightArcminutes: 3.8,
+    angularSizeSource: "Messier catalog (M57)",
+  },
+  {
     id: "pleiades",
     name: "Pleiades",
     type: "cluster",
@@ -118,5 +238,65 @@ export const astronomicalObjects: AstronomicalObject[] = [
     angularWidthArcminutes: 110,
     angularHeightArcminutes: 110,
     angularSizeSource: "Messier catalog (M45)",
+  },
+  {
+    id: "beehive-cluster",
+    name: "Beehive Cluster",
+    type: "cluster",
+    magnitude: 3.7,
+    description:
+      "A large, bright open cluster in Cancer, resolvable in binoculars and visible to the naked eye under dark skies.",
+    bestViewingAltitude: 20,
+    lightPollutionSensitivity: 0.35,
+    rightAscension: 8.673333,
+    declination: 19.983333,
+    angularWidthArcminutes: 95,
+    angularHeightArcminutes: 95,
+    angularSizeSource: "Messier catalog (M44)",
+  },
+  {
+    id: "hercules-cluster",
+    name: "Hercules Cluster",
+    type: "cluster",
+    magnitude: 5.8,
+    description:
+      "The finest globular cluster for northern observers, a dense ball of stars that starts to resolve in modest apertures.",
+    bestViewingAltitude: 20,
+    lightPollutionSensitivity: 0.5,
+    rightAscension: 16.694778,
+    declination: 36.459861,
+    angularWidthArcminutes: 20,
+    angularHeightArcminutes: 20,
+    angularSizeSource: "Messier catalog (M13)",
+  },
+  {
+    id: "omega-centauri",
+    name: "Omega Centauri",
+    type: "cluster",
+    magnitude: 3.9,
+    description:
+      "The largest and brightest globular cluster in the Milky Way; a southern showpiece that clears the horizon only at low northern latitudes.",
+    bestViewingAltitude: 15,
+    lightPollutionSensitivity: 0.3,
+    rightAscension: 13.446467,
+    declination: -47.479472,
+    angularWidthArcminutes: 36.3,
+    angularHeightArcminutes: 36.3,
+    angularSizeSource: "NGC 5139 (Wikipedia infobox)",
+  },
+  {
+    id: "47-tucanae",
+    name: "47 Tucanae",
+    type: "cluster",
+    magnitude: 4.1,
+    description:
+      "The second-brightest globular cluster, a dense southern showpiece with a brilliant, tightly packed core.",
+    bestViewingAltitude: 15,
+    lightPollutionSensitivity: 0.3,
+    rightAscension: 0.401539,
+    declination: -72.081444,
+    angularWidthArcminutes: 43.8,
+    angularHeightArcminutes: 43.8,
+    angularSizeSource: "NGC 104 (Wikipedia infobox)",
   },
 ];
