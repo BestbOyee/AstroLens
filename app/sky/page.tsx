@@ -11,6 +11,7 @@ import { getEyepiece, getTelescope } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
 import { useHourlyWeather } from "@/hooks/useHourlyWeather";
+import { useNow } from "@/hooks/useNow";
 import { useSavedTargets } from "@/hooks/useSavedTargets";
 import {
   evaluateObservingReport,
@@ -109,7 +110,12 @@ export default function SkyPage() {
     telescopeId,
     eyepieceId,
   } = useObservatory();
-  const [now, setNow] = useState<Date | null>(null);
+  // The clock is an external store rather than state set from an effect, so
+  // the server render stays deterministic and the client re-renders once.
+  const nowMs = useNow();
+  // The report and six-hour sweep are expensive; keep their previous
+  // once-a-minute cadence even though the shared clock ticks every 30 s.
+  const clockMs = Math.floor(nowMs / 60_000) * 60_000;
   const [previewOffsetMinutes, setPreviewOffsetMinutes] = useState(0);
   const skySearch = useUrlSearch();
   const skyParams = useMemo(() => new URLSearchParams(skySearch), [skySearch]);
@@ -149,8 +155,11 @@ export default function SkyPage() {
   );
 
   const referenceTime = useMemo(
-    () => (now ? shiftSkyTime(now, previewOffsetMinutes) : null),
-    [now, previewOffsetMinutes],
+    () =>
+      clockMs
+        ? shiftSkyTime(new Date(clockMs), previewOffsetMinutes)
+        : null,
+    [clockMs, previewOffsetMinutes],
   );
 
   /**
@@ -170,16 +179,6 @@ export default function SkyPage() {
 
   const telescope = getTelescope(telescopeId);
   const eyepiece = getEyepiece(eyepieceId);
-
-  useEffect(() => {
-    setNow(new Date());
-
-    const timer = window.setInterval(() => {
-      setNow(new Date());
-    }, 60_000);
-
-    return () => window.clearInterval(timer);
-  }, []);
 
   const report = useMemo(() => {
     if (!referenceTime) return null;
@@ -396,7 +395,7 @@ export default function SkyPage() {
               Sky
             </h1>
             <p className="text-xs text-observatory-muted">
-              {now ? `${favorableCount} well placed` : "Calculating…"}
+              {nowMs ? `${favorableCount} well placed` : "Calculating…"}
               {" · "}Bortle {bortleClass}
               {referenceTime && !referenceIsNow
                 ? ` · preview ${referenceTime.toLocaleTimeString(undefined, {

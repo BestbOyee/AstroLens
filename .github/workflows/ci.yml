@@ -20,12 +20,10 @@ jobs:
 
       # Next 16 generates the global LayoutProps/PageProps/RouteContext helpers
       # into .next/types during dev, build, or typegen. A fresh checkout has no
-      # .next directory, so typecheck must generate them first.
-      - name: Generate route types
-        run: npx next typegen
-
+      # .next directory, so `npm run typecheck` generates them first and then
+      # runs tsc; running tsc alone fails on a clean checkout.
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Unit tests
         run: npm run test:run
@@ -47,10 +45,8 @@ jobs:
 
       - run: npm ci
 
-      # Advisory on purpose: the repository has four pre-existing
-      # `react-hooks/set-state-in-effect` errors in hydration effects and three
-      # `<img>` warnings, documented in AGENTS.md. The log still shows any new
-      # finding, but it does not block merges until that baseline is cleared.
+      # The state-hydration errors were cleared by moving stored settings onto
+      # useSyncExternalStore; three deliberate data-URL <img> warnings remain
+      # and do not fail ESLint.
       - name: ESLint
         run: npm run lint
-        continue-on-error: true
