@@ -163,6 +163,68 @@ describe("recommendation model", () => {
     );
   });
 
+  it("ranks diffuse objects by surface brightness, not integrated magnitude", () => {
+    const compact = assessTarget(
+      targetInput({
+        target: object("whirlpool-galaxy"),
+        altitude: 55,
+        bortleClass: 3,
+      }),
+    );
+    const andromeda = assessTarget(
+      targetInput({
+        target: object("andromeda"),
+        altitude: 55,
+        bortleClass: 3,
+      }),
+    );
+    const faint = assessTarget(
+      targetInput({
+        target: object("triangulum-galaxy"),
+        altitude: 55,
+        bortleClass: 3,
+      }),
+    );
+
+    // M51 (SB ≈ 21.8) > M31 (≈ 22.2) > M33 (≈ 23.0) despite M33's relatively
+    // bright integrated magnitude: the spread comes from surface brightness.
+    expect(compact.categoryScores.lightPollution).toBeGreaterThan(
+      andromeda.categoryScores.lightPollution,
+    );
+    expect(andromeda.categoryScores.lightPollution).toBeGreaterThan(
+      faint.categoryScores.lightPollution + 10,
+    );
+    expect(faint.limitations.join(" ")).toContain("surface brightness");
+  });
+
+  it("does not charge star clusters for a smoothed mean surface brightness", () => {
+    const bortleClass = 8;
+    const cluster = assessTarget(
+      targetInput({
+        target: object("beehive-cluster"),
+        altitude: 55,
+        bortleClass,
+      }),
+    );
+    const diffuse = assessTarget(
+      targetInput({
+        target: object("lagoon-nebula"),
+        altitude: 55,
+        bortleClass,
+      }),
+    );
+
+    // Nearly the same derived surface brightness, but the cluster's light
+    // resolves into stars, so only the object sensitivity separates them.
+    expect(cluster.surfaceBrightness).not.toBeNull();
+    expect(diffuse.surfaceBrightness).not.toBeNull();
+    expect(
+      Math.abs(cluster.surfaceBrightness! - diffuse.surfaceBrightness!),
+    ).toBeLessThan(0.2);
+    expect(cluster.categoryScores.lightPollution).toBeGreaterThan(70);
+    expect(diffuse.categoryScores.lightPollution).toBeLessThan(45);
+  });
+
   it("changes suitability with cloud cover and keeps missing weather explicit", () => {
     const clear = assessTarget(
       targetInput({ target: object("jupiter"), altitude: 55 }),

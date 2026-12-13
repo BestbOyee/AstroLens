@@ -5,6 +5,7 @@ import {
   describeAngularSize,
   getAngularSizeArcminutes,
   getMeanSurfaceBrightness,
+  isDiffuseObject,
   isExtendedObject,
 } from "@/lib/targetMetadata";
 
@@ -48,5 +49,12 @@ describe("target metadata", () => {
     expect(isExtendedObject(object("orion-nebula"))).toBe(true);
     expect(isExtendedObject(object("pleiades"))).toBe(true);
     expect(isExtendedObject(object("jupiter"))).toBe(false);
+  });
+
+  it("treats only galaxies and nebulae as diffuse light", () => {
+    expect(isDiffuseObject(object("andromeda"))).toBe(true);
+    expect(isDiffuseObject(object("orion-nebula"))).toBe(true);
+    expect(isDiffuseObject(object("pleiades"))).toBe(false);
+    expect(isDiffuseObject(object("jupiter"))).toBe(false);
   });
 });

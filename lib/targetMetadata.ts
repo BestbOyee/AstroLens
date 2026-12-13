@@ -10,6 +10,17 @@ export function isExtendedObject(
   );
 }
 
+/**
+ * Objects whose light is spread smoothly over their area. Star clusters are
+ * excluded: they arrive as resolved stars, so an average over the whole
+ * cluster does not describe how well they stand out from a bright sky.
+ */
+export function isDiffuseObject(
+  object: AstronomicalObject,
+): boolean {
+  return object.type === "galaxy" || object.type === "nebula";
+}
+
 /** Largest published angular dimension in arcminutes, when available. */
 export function getAngularSizeArcminutes(
   object: AstronomicalObject,

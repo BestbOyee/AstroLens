@@ -8,7 +8,7 @@ import {
 import type { EquipmentAssessment } from "@/lib/equipment";
 import {
   getMeanSurfaceBrightness,
-  isExtendedObject,
+  isDiffuseObject,
 } from "@/lib/targetMetadata";
 import type {
   AstronomicalObject,
@@ -215,6 +215,31 @@ function getGeometricAssessment(
   };
 }
 
+// Mean surface brightness at which a diffuse object starts to lose contrast
+// against a suburban sky, and how far one factor can be pushed by it. Below
+// the reference the sky, not the object, sets the limit; above it a faint
+// galaxy falls away much faster than a compact bright planetary nebula.
+const DIFFUSE_CONTRAST_REFERENCE = 21;
+const DIFFUSE_CONTRAST_RANGE = 2.5;
+const DIFFUSE_CONTRAST_MAX_PENALTY = 0.45;
+
+/** Soft contrast penalty from mean surface brightness, 0–1. */
+function getSurfaceBrightnessFactor(
+  object: AstronomicalObject,
+  surfaceBrightness: number | null,
+): number {
+  if (!isDiffuseObject(object) || surfaceBrightness === null) return 1;
+
+  const excess = clamp(
+    (surfaceBrightness - DIFFUSE_CONTRAST_REFERENCE) /
+      DIFFUSE_CONTRAST_RANGE,
+    0,
+    1,
+  );
+
+  return 1 - DIFFUSE_CONTRAST_MAX_PENALTY * excess;
+}
+
 function getLightPollutionAssessment(
   object: AstronomicalObject,
   profile: VisibilityProfile,
@@ -229,18 +254,10 @@ function getLightPollutionAssessment(
   );
   const factorFromSensitivity = 1 - (1 - base) * sensitivity;
 
-  let surfaceBrightnessFactor = 1;
-  if (
-    isExtendedObject(object) &&
-    surfaceBrightness !== null &&
-    surfaceBrightness > 20
-  ) {
-    // Extended light is harder to separate from a bright sky. This is a soft
-    // penalty derived from the mean surface brightness, not a detectability
-    // threshold.
-    surfaceBrightnessFactor =
-      1 - 0.25 * clamp((surfaceBrightness - 20) / 3, 0, 1);
-  }
+  const surfaceBrightnessFactor = getSurfaceBrightnessFactor(
+    object,
+    surfaceBrightness,
+  );
 
   const factor = clamp(
     factorFromSensitivity * surfaceBrightnessFactor,
@@ -253,8 +270,8 @@ function getLightPollutionAssessment(
       factor,
       positive: null,
       limitation:
-        surfaceBrightness !== null
-          ? `Bortle ${bortleClass} skies reduce contrast for this extended object (mean surface brightness ${surfaceBrightness.toFixed(1)} mag/arcsec²).`
+        surfaceBrightnessFactor < 1 && surfaceBrightness !== null
+          ? `Bortle ${bortleClass} skies reduce contrast for this diffuse object (mean surface brightness ${surfaceBrightness.toFixed(1)} mag/arcsec²).`
           : `Bortle ${bortleClass} skies reduce contrast for this target.`,
     };
   }
