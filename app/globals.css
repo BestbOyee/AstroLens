@@ -121,6 +121,81 @@ button {
   }
 }
 
+/* Accessibility preferences, applied to the document root by SettingsEffects. */
+html[data-text-size="large"] {
+  font-size: 17px;
+}
+
+html[data-text-size="xlarge"] {
+  font-size: 18.5px;
+}
+
+html[data-contrast="high"] {
+  --background: #030509;
+  --foreground: #ffffff;
+  --color-observatory-950: #04070d;
+  --color-observatory-900: #0a111d;
+  --color-observatory-800: #122033;
+  --color-observatory-line: #4a637d;
+  --color-observatory-text: #ffffff;
+  --color-observatory-muted: #c7d4e3;
+  --color-observatory-accent: #a9c9e8;
+  --color-observatory-gold: #f0c97a;
+  --color-observatory-clear: #b6e3c6;
+  --color-observatory-blocked: #f0b4b4;
+}
+
+/* Tailwind emits literal observatory colours, so high contrast also needs
+   class-level overrides; the variable overrides above cover inline styles. */
+html[data-contrast="high"] [class*="bg-observatory-950"] {
+  background-color: #030509 !important;
+}
+
+html[data-contrast="high"] [class*="bg-observatory-900"] {
+  background-color: #0a111d !important;
+}
+
+html[data-contrast="high"] [class*="bg-observatory-800"] {
+  background-color: #122033 !important;
+}
+
+html[data-contrast="high"] [class*="border-observatory-line"] {
+  border-color: #4a637d !important;
+}
+
+html[data-contrast="high"] [class*="text-observatory-muted"] {
+  color: #c7d4e3 !important;
+}
+
+html[data-contrast="high"] [class*="text-observatory-text"] {
+  color: #ffffff !important;
+}
+
+html[data-contrast="high"] [class*="text-observatory-gold"] {
+  color: #f0c97a !important;
+}
+
+html[data-touch-targets="large"] button,
+html[data-touch-targets="large"] [role="button"],
+html[data-touch-targets="large"] select,
+html[data-touch-targets="large"] input,
+html[data-touch-targets="large"] textarea,
+html[data-touch-targets="large"] nav a {
+  min-height: 48px;
+}
+
+html[data-reduced-motion="true"] {
+  scroll-behavior: auto;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 /* Avoid forced smooth scrolling for users who disable animation */
 @media (prefers-reduced-motion: reduce) {
   html {

@@ -43,7 +43,7 @@ npm run build      # production build
 npm start          # serve the build
 npm run lint       # ESLint (eslint-config-next)
 npm run typecheck  # next typegen, then tsc --noEmit
-npm run test:run   # Vitest, one pass (565 tests, ~2s)
+npm run test:run   # Vitest, one pass (590 tests, ~2s)
 npm test           # Vitest watch mode
 ```
 
@@ -67,8 +67,11 @@ Sensors (camera, device orientation, geolocation) require **HTTPS or localhost**
 
 | Concern | File(s) |
 | --- | --- |
-| Shared observer state + localStorage | `context/ObservatoryContext.tsx`, `hooks/useObservatorySettings.ts`, `lib/observatorySettings.ts` |
-| Saved observing sites | `lib/savedLocations.ts`, `hooks/useSavedLocations.ts` |
+| Shared observer state + versioned settings | `context/ObservatoryContext.tsx`, `hooks/useAppSettings.ts`, `lib/appSettings.ts` |
+| Settings UI | `app/settings/page.tsx`, `components/settings/*`, `components/LocationSelector.tsx` |
+| Display units | `lib/units.ts` |
+| Equatorial grid | `lib/equatorialGrid.ts`, `components/sky/SkyScene3D.tsx` |
+| Legacy settings migration inputs | `lib/observatorySettings.ts`, `lib/savedLocations.ts`, `lib/horizonMeasurements.ts` |
 | Alt/az math | `lib/astronomy.ts`, `lib/catalogPositions.ts` |
 | Horizon interpolation | `lib/horizon.ts` |
 | Single-body visibility diagnostic | `lib/visibility.ts` |
@@ -235,12 +238,13 @@ Tests pin the catalog counts (9 solar-system + 13 curated deep-sky + 96 imported
 
 ## State and storage
 
-- `localStorage["astrolens-observatory-settings"]` — `{ location, horizon, bortleClass, telescopeId, eyepieceId, locationConfirmed }`, written by `ObservatoryContext` after its initial load. Validate equipment ids against `data/telescopes.ts` and fall back per-field. `locationConfirmed` is `false` for the shipped New York default and only turns true when the observer sets a site; `/` shows a setup prompt while it is false.
+- `localStorage["astrolens-settings-v2"]` — the versioned record from `lib/appSettings.ts`: `{ version: 2, profiles, activeProfileId, defaultProfileId, location, horizon, bortleClass, locationConfirmed, telescopeId, eyepieceId, preferences }`. Profiles carry their own coordinates, elevation, Bortle class, horizon, notes, and optional time zone. The active profile is authoritative for the scientific inputs; `preferences` is split into `planetarium`, `navigation`, `units`, and `accessibility`. Validate every field independently and fall back per-field. `locationConfirmed` is `false` for the shipped New York default and only turns true when the observer sets a site; `/` shows a setup prompt while it is false.
+- `localStorage["astrolens-observatory-settings"]` and `localStorage["astrolens-saved-locations"]` — legacy inputs read only when the v2 key is absent. `migrateLegacySettings` writes the v2 key and never rewrites or deletes the old ones. Do not add new writes to these keys.
 - `localStorage["astrolens-onboarding-v1"]` — ISO timestamp once the intro is finished or skipped; `useOnboardingStatus` reads it through `useSyncExternalStore` and `reopenOnboarding()` clears it.
 - `localStorage["astrolens-diagnostics-v1"]` — the last 20 client errors (`lib/diagnostics.ts`). Path only, never query strings; no location, journal, or saved-object data. Export is user-initiated from Settings → Data & privacy.
-- `localStorage["astrolens-saved-locations"]` — validated array of `{ id, name, latitude, longitude, elevation }`.
 - `localStorage["astrolens-camera-calibration"]` — `CameraCalibration` v1; parsed/validated by `lib/cameraCalibration.ts#parseCameraCalibration` and exposed through `useCameraCalibration` (`useSyncExternalStore`, so hydration is safe). Reject unknown versions or a changed capture aspect ratio.
-- Defaults: NYC `40.7128, −74.006, 10 m`, empty horizon, Bortle 6, naked eye (`telescopeId: null`), 25 mm eyepiece.
+- Defaults: NYC `40.7128, −74.006, 10 m`, empty horizon, Bortle 6, naked eye (`telescopeId: null`), 25 mm eyepiece, observer preset, 6.0 limiting magnitude, 75° FOV, manual navigation, light-years, normal text, no forced contrast or reduced motion.
+- **Presentation preferences never touch science.** Changing star colour, units, text size, labels, grids, or object visibility must not mutate `location`, `horizon`, `bortleClass`, equipment, or any catalog record. `updatePreferences` is the only path for appearance/accessibility; profile setters are the only path for scientific inputs.
 - Every localStorage read is defensive; follow that pattern for any new persisted shape. Add a field ⇒ validate it on load and fall back per-field, never wipe the whole record.
 - Deleting all data from Settings clears every `astrolens-*` key and reloads, because the observatory provider would otherwise write its in-memory state straight back.
 
@@ -250,13 +254,13 @@ Tests pin the catalog counts (9 solar-system + 13 curated deep-sky + 96 imported
 - **The default location is a placeholder.** Anything that presents the sky must not do so as if New York were the observer's site; the setup prompt on `/` and step 2 of the intro exist for this reason.
 - **Error boundaries belong to the app, not Next.** `app/error.tsx` keeps the navigation (the root layout is outside the boundary), `app/global-error.tsx` must render its own `<html>`/`<body>` and inline styles, and both record to the diagnostics log. `app/not-found.tsx` replaces the default 404.
 - **Times are device-local and say so.** `components/TimeZoneNote.tsx` warns when the observatory's longitude is two or more hours from the device offset. Do not convert to a site time zone without a real time-zone database.
-- **Settings is an accordion index, and its fragment opens a section.** Put each section id on the `<section>`, not inside the `<details>`: `/settings#location`, `#equipment`, `#horizon`, and `#data` are linked from the sky, the error page, onboarding, the privacy page, and the `/telescopes` redirect. `useUrlHash()` reads the fragment through `useSyncExternalStore`, so deep links open the right card on first render; never initialise that state from `window.location` or add a hash-reading effect.
+- **Settings is an accordion index, and its fragment opens a section.** Put each section id on the `<section>`, not inside the `<details>`: `/settings#location`, `#planetarium`, `#navigation`, `#display`, `#preferences`, `#equipment`, `#horizon`, and `#data` are linked from the sky, the error page, onboarding, the privacy page, and the `/telescopes` redirect. `useUrlHash()` reads the fragment through `useSyncExternalStore`, so deep links open the right card on first render; never initialise that state from `window.location` or add a hash-reading effect.
 - **Metadata for client pages goes in a route `layout.tsx`.** A `"use client"` `page.tsx` cannot export `metadata`; `/sky`, `/plan`, `/journal`, and `/settings` have a small server layout for it, and the diagnostics pages live in `app/(diagnostics)/` with `noindex`.
 
 ## Verification expectations
 
 - Start with `npm run lint` and `npm run test:run` for changes to `lib/` scoring, horizon, or segmentation helpers. Lint passes with only three deliberate data-URL `<img>` warnings; do not silence them with suppressions or config downgrades, and do not add new errors. Stored settings and saved sites are read through `useSyncExternalStore` rather than hydration effects, so they keep lint clean.
-- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky?target=<id>` opening the target card with a selected ring. The current 565 tests do not cover the DOM or WebGL.
+- Recommendation changes should also exercise the pure helpers (`lib/recommendationModel.test.ts`, `lib/observingConditions.test.ts`, `lib/equipment.test.ts`, `lib/recommendations.test.ts`, `lib/observingWindows.test.ts`). In the browser, check a card's telescope change, a Bortle change, a weather-failure banner with cards still present, the six-hour "Coming up" planning list, saving a target and reloading to confirm it persists, `/plan` generating a schedule and reordering it, `/journal` saving an observation with a sketch and reloading to confirm it persists, and `/sky?target=<id>` opening the target card with a selected ring. The current 590 tests do not cover the DOM or WebGL.
 - Motion view cannot be verified by unit tests alone. `lib/deviceOrientation.test.ts` cross-checks the camera axis against the W3C rotation matrix, and `lib/skyOrientation.test.ts` pins pole behaviour and shortest-arc smoothing. In a browser, dispatch synthetic `DeviceOrientationEvent`s (absolute, alpha 0/270/180/90 with beta 90) and confirm the HUD follows the cardinal directions; then check a rotated `screen.orientation`, the zenith/nadir, the denial and no-reading fallbacks, and that a drag does not move a sensor-driven view. Real phone hardware, iOS permission prompts, magnetic interference and HTTPS behaviour still need physical devices; do not claim them from emulation.
 - For page/component changes, load the route against `npm run dev` (or `npm run build` + `npm start`) and check for the Next error overlay / "Application error" in the HTML. All routes currently render, and unknown object ids return the 404 page.
 - For the 3D view, verify the WebGL context and drag/reset behaviour in a real browser; headless Chrome needs SwiftShader flags (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`). Also confirm `/sky` still loads **no** chunk containing Three. Dismiss onboarding (set `astrolens-onboarding-v1`) before driving the dome: the modal correctly blocks touch, and a drag test that skips this will report a false failure.

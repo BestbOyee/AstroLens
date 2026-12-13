@@ -25,6 +25,9 @@ import {
 } from "@/lib/skyCoordinates";
 import { focusViewOnTarget } from "@/lib/skyObjectSearch";
 import { filterStarsByMagnitude } from "@/lib/starLabels";
+import { buildEquatorialGrid } from "@/lib/equatorialGrid";
+import { formatDistance } from "@/lib/units";
+import type { ObjectCategory } from "@/lib/appSettings";
 import {
   buildConstellationTargets,
   starTargetId,
@@ -50,7 +53,6 @@ const MIN_FOV = 35;
 const MAX_FOV = 95;
 const DEFAULT_FOV = 75;
 /** Rendering limit, not a catalog limit: fainter stars stay searchable. */
-const DEFAULT_LIMITING_MAGNITUDE = 6;
 const MIN_LIMITING_MAGNITUDE = 3;
 const MAX_LIMITING_MAGNITUDE = 6.5;
 const LOOK_SENSITIVITY = 0.16;
@@ -91,13 +93,30 @@ function clampFov(value: number): number {
   return Math.max(MIN_FOV, Math.min(MAX_FOV, value));
 }
 
-/** Light-years, with parsecs for nearby stars where they are conventional. */
-function formatDistance(distancePc: number): string {
-  const lightYears = distancePc * 3.26156;
+function initialView(direction: string): { yaw: number; pitch: number } {
+  switch (direction) {
+    case "east":
+      return { yaw: 90, pitch: 14 };
+    case "south":
+      return { yaw: 180, pitch: 14 };
+    case "west":
+      return { yaw: 270, pitch: 14 };
+    case "zenith":
+      return { yaw: 0, pitch: 89 };
+    default:
+      return { yaw: 0, pitch: 14 };
+  }
+}
 
-  return lightYears < 100
-    ? `${lightYears.toFixed(1)} ly`
-    : `${Math.round(lightYears)} ly`;
+function categoryForTarget(type: string): ObjectCategory | null {
+  if (type === "planet" || type === "moon" || type === "sun") {
+    return "planets";
+  }
+  if (type === "galaxy") return "galaxies";
+  if (type === "nebula") return "nebulae";
+  if (type === "cluster") return "clusters";
+
+  return null;
 }
 
 function formatRightAscension(hours: number): string {
@@ -199,7 +218,10 @@ export default function SkyView3D({
   /** Opens the planet sheet on the Sky route; the 3D card cannot own it. */
   onOpenPlanet?: (id: string) => void;
 }) {
-  const { location, horizon } = useObservatory();
+  const { location, horizon, preferences, updatePreferences } =
+    useObservatory();
+  const planetarium = preferences.planetarium;
+  const navigation = preferences.navigation;
 
   const motion = useSkyMotion();
   const [motionView, setMotionView] = useState<{
@@ -256,16 +278,50 @@ export default function SkyView3D({
     [motion.targetRef, sensorCamera, handleMotionView],
   );
 
-  const [fov, setFov] = useState(DEFAULT_FOV);
-  const [limitingMagnitude, setLimitingMagnitude] = useState(
-    DEFAULT_LIMITING_MAGNITUDE,
-  );
-  const [showGrid, setShowGrid] = useState(false);
-  const [showHorizon, setShowHorizon] = useState(true);
-  const [showGround, setShowGround] = useState(true);
-  const [showStarNames, setShowStarNames] = useState(false);
-  const [showConstellationNames, setShowConstellationNames] =
-    useState(false);
+  /**
+   * Honour a motion default only where starting needs no user gesture. iOS
+   * requires a tap for `requestPermission`, so there the existing Enable
+   * motion button remains the explicit entry point.
+   */
+  const motionStartupRef = useRef(false);
+  useEffect(() => {
+    if (motionStartupRef.current) return;
+
+    if (navigation.defaultMode !== "motion" || motion.status !== "idle") {
+      return;
+    }
+
+    motionStartupRef.current = true;
+
+    const Orientation = window.DeviceOrientationEvent as
+      | (typeof DeviceOrientationEvent & {
+          requestPermission?: () => Promise<string>;
+        })
+      | undefined;
+
+    if (typeof Orientation?.requestPermission === "function") return;
+
+    void motion.enable();
+  }, [navigation.defaultMode, motion]);
+
+  const [fovOverride, setFovOverride] = useState<number | null>(null);
+  const fov = clampFov(fovOverride ?? navigation.defaultFov);
+  const limitingMagnitude = planetarium.limitingMagnitude;
+  const showGrid = planetarium.showGrid;
+  const showEquatorialGrid = planetarium.showEquatorialGrid;
+  const showHorizon = planetarium.showHorizon;
+  const showGround = planetarium.showGround;
+  const showStarNames = planetarium.showStarNames;
+  const showObjectLabels = planetarium.showObjectLabels;
+  const showConstellationLines = planetarium.showConstellationLines;
+  const showConstellationNames = planetarium.showConstellationNames;
+  const showCardinals = planetarium.showCardinalDirections;
+  const showZenith = planetarium.showZenith;
+
+  const setPlanetarium = <K extends keyof typeof planetarium>(
+    key: K,
+    value: (typeof planetarium)[K],
+  ) => updatePreferences("planetarium", { [key]: value });
 
   const surfaceRef = useRef<HTMLDivElement>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
@@ -310,7 +366,7 @@ export default function SkyView3D({
     angles: { yaw: number; pitch: number };
   } | null>(null);
 
-  const defaultView = { yaw: 0, pitch: 14 };
+  const defaultView = initialView(navigation.initialDirection);
   const view =
     manualView && manualView.selection === selectedTargetId
       ? manualView.angles
@@ -319,21 +375,52 @@ export default function SkyView3D({
   /** What the HUD reports: the smoothed sensor view while motion is on. */
   const hudView = sensorCamera && motionView ? motionView : view;
 
-  const blockedCount = targets.filter((target) => target.blocked).length;
+  /**
+   * Object visibility is a marker filter, not a catalog filter. The selected
+   * target stays drawn so a search result cannot point at nothing, and the
+   * finder still searches every target.
+   */
+  const visibleTargets = useMemo(
+    () =>
+      targets.filter((target) => {
+        if (target.id === selectedTargetId) return true;
+
+        const category = categoryForTarget(target.type);
+
+        return category === null
+          ? true
+          : planetarium.objectVisibility[category];
+      }),
+    [targets, selectedTargetId, planetarium.objectVisibility],
+  );
+
+  const blockedCount = visibleTargets.filter((target) => target.blocked).length;
 
   /**
    * Only the render limit changes: the catalog and search keep every star. A
    * selected star is always drawn, even when it is fainter than the limit, so
    * a search result cannot point at an invisible sky.
    */
-  const renderStars = useMemo(
-    () =>
-      filterStarsByMagnitude(
-        stars,
-        limitingMagnitude,
+  const renderStars = useMemo(() => {
+    if (!planetarium.showStars) {
+      return stars.filter(
         (star) => starTargetId(star.name) === selectedTargetId,
-      ),
-    [stars, limitingMagnitude, selectedTargetId],
+      );
+    }
+
+    return filterStarsByMagnitude(
+      stars,
+      limitingMagnitude,
+      (star) => starTargetId(star.name) === selectedTargetId,
+    );
+  }, [stars, limitingMagnitude, selectedTargetId, planetarium.showStars]);
+
+  const equatorialSegments = useMemo(
+    () =>
+      planetarium.showEquatorialGrid
+        ? buildEquatorialGrid(location, previewTime)
+        : [],
+    [planetarium.showEquatorialGrid, location, previewTime],
   );
 
   const selectedTarget = selectedTargetId
@@ -374,13 +461,15 @@ export default function SkyView3D({
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
-      setFov((current) => clampFov(current + event.deltaY * 0.05));
+      setFovOverride((current) =>
+        clampFov((current ?? navigation.defaultFov) + event.deltaY * 0.05),
+      );
     };
 
     node.addEventListener("wheel", handleWheel, { passive: false });
 
     return () => node.removeEventListener("wheel", handleWheel);
-  }, []);
+  }, [navigation.defaultFov]);
 
   const handlePointerDown = (
     event: React.PointerEvent<HTMLDivElement>,
@@ -427,7 +516,7 @@ export default function SkyView3D({
       const distance = pointerDistance(first, second);
 
       if (pinchRef.current && distance > 0) {
-        setFov(
+        setFovOverride(
           clampFov(
             (pinchRef.current.fov * pinchRef.current.distance) / distance,
           ),
@@ -462,7 +551,9 @@ export default function SkyView3D({
     lastDragRef.current = { x: event.clientX, y: event.clientY };
 
     const sensitivity =
-      LOOK_SENSITIVITY * (fovRef.current / DEFAULT_FOV);
+      LOOK_SENSITIVITY *
+      navigation.lookSensitivity *
+      (fovRef.current / DEFAULT_FOV);
 
     setManualView((current) => {
       const base =
@@ -506,11 +597,11 @@ export default function SkyView3D({
         break;
       case "+":
       case "=":
-        setFov((current) => clampFov(current - 5));
+        setFovOverride((current) => clampFov((current ?? fov) - 5));
         break;
       case "-":
       case "_":
-        setFov((current) => clampFov(current + 5));
+        setFovOverride((current) => clampFov((current ?? fov) + 5));
         break;
       case "c":
       case "C":
@@ -644,8 +735,10 @@ export default function SkyView3D({
       pitch: clampViewPitch(to.pitch),
     };
     const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+      preferences.accessibility.reducedMotion ||
+      (typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ===
+          true);
     const distance = Math.hypot(
       shortestAzimuthDelta(from.yaw, destination.yaw),
       destination.pitch - from.pitch,
@@ -693,6 +786,12 @@ export default function SkyView3D({
 
     leaveMotion();
     onSelectTarget(id);
+
+    if (!navigation.autoRecenter) {
+      setManualView({ selection: id, angles: from });
+      return;
+    }
+
     animateView(id, from, focusViewOnTarget(target));
   };
 
@@ -758,15 +857,28 @@ export default function SkyView3D({
             motion={motionCamera}
             stars={renderStars}
             constellationSegments={constellationSegments}
-            targets={targets}
+            targets={visibleTargets}
             horizonSilhouette={horizonSilhouette}
             targetPath={targetPath}
             constellationLabels={constellationLabels}
             showGrid={showGrid}
+            showEquatorialGrid={showEquatorialGrid}
+            equatorialSegments={equatorialSegments}
             showHorizon={showHorizon}
             showGround={showGround}
             showStarNames={showStarNames}
+            showObjectLabels={showObjectLabels}
+            showConstellationLines={showConstellationLines}
             showConstellationNames={showConstellationNames}
+            showCardinals={showCardinals}
+            showZenith={showZenith}
+            starBrightnessScale={planetarium.starBrightness}
+            starSizeScale={planetarium.starSize}
+            starColor={planetarium.starColor}
+            highContrastLabels={
+              preferences.accessibility.labelContrast === "high"
+            }
+            motionSmoothing={navigation.smoothing}
             selectedTargetId={selectedTargetId}
             selectedStarName={
               selectedTarget?.type === "star" ? selectedTarget.name : null
@@ -886,7 +998,10 @@ export default function SkyView3D({
                     <div>
                       <dt className="text-observatory-muted">Distance</dt>
                       <dd className="font-medium tabular-nums">
-                        {formatDistance(selectedTarget.star.distancePc)}
+                        {formatDistance(
+                          selectedTarget.star.distancePc,
+                          preferences.units.distance,
+                        )}
                       </dd>
                     </div>
                   )}
@@ -979,7 +1094,10 @@ export default function SkyView3D({
                   <div>
                     <dt className="text-observatory-muted">Angular size</dt>
                     <dd className="mt-0.5 font-medium tabular-nums">
-                      {describeAngularSize(selectedObject) ?? "—"}
+                      {describeAngularSize(
+                        selectedObject,
+                        preferences.units.angularSize,
+                      ) ?? "—"}
                     </dd>
                   </div>
                 )}
@@ -1089,7 +1207,7 @@ export default function SkyView3D({
           >
           <button
             type="button"
-            onClick={() => setShowGrid((current) => !current)}
+            onClick={() => setPlanetarium("showGrid", !showGrid)}
             aria-pressed={showGrid}
             title="Toggle a 30° altitude and azimuth grid"
             className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
@@ -1102,7 +1220,7 @@ export default function SkyView3D({
           </button>
           <button
             type="button"
-            onClick={() => setShowHorizon((current) => !current)}
+            onClick={() => setPlanetarium("showHorizon", !showHorizon)}
             aria-pressed={showHorizon}
             title="Show or hide your measured horizon silhouette"
             className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
@@ -1115,7 +1233,7 @@ export default function SkyView3D({
           </button>
           <button
             type="button"
-            onClick={() => setShowGround((current) => !current)}
+            onClick={() => setPlanetarium("showGround", !showGround)}
             aria-pressed={showGround}
             title="Show the translucent ground over the lower hemisphere, or reveal the full sphere below the horizon"
             className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
@@ -1128,7 +1246,55 @@ export default function SkyView3D({
           </button>
           <button
             type="button"
-            onClick={() => setShowStarNames((current) => !current)}
+            onClick={() =>
+              setPlanetarium(
+                "showConstellationLines",
+                !showConstellationLines,
+              )
+            }
+            aria-pressed={showConstellationLines}
+            title="Toggle IAU constellation lines"
+            className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
+              showConstellationLines
+                ? "border-observatory-gold/55 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+            }`}
+          >
+            Lines
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setPlanetarium("showEquatorialGrid", !showEquatorialGrid)
+            }
+            aria-pressed={showEquatorialGrid}
+            title="Toggle the right ascension and declination grid"
+            className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
+              showEquatorialGrid
+                ? "border-observatory-gold/55 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+            }`}
+          >
+            Eq. grid
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setPlanetarium("showObjectLabels", !showObjectLabels)
+            }
+            aria-pressed={showObjectLabels}
+            title="Toggle catalog object names over the dome"
+            className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
+              showObjectLabels
+                ? "border-observatory-gold/55 bg-observatory-gold/10 text-observatory-gold"
+                : "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+            }`}
+          >
+            Objects
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlanetarium("showStarNames", !showStarNames)}
             aria-pressed={showStarNames}
             title="Toggle names for stars of magnitude 1.5 or brighter"
             className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
@@ -1141,7 +1307,12 @@ export default function SkyView3D({
           </button>
           <button
             type="button"
-            onClick={() => setShowConstellationNames((current) => !current)}
+            onClick={() =>
+              setPlanetarium(
+                "showConstellationNames",
+                !showConstellationNames,
+              )
+            }
             aria-pressed={showConstellationNames}
             title="Toggle constellation names"
             className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
@@ -1164,7 +1335,10 @@ export default function SkyView3D({
               step={0.5}
               value={limitingMagnitude}
               onChange={(event) =>
-                setLimitingMagnitude(Number(event.target.value))
+                setPlanetarium(
+                  "limitingMagnitude",
+                  Number(event.target.value),
+                )
               }
               aria-label="Limiting magnitude for rendered stars"
               className="h-11 w-28 accent-[#d8b56f]"

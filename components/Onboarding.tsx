@@ -5,12 +5,33 @@ import { useEffect, useState } from "react";
 
 import { useObservatory } from "@/context/ObservatoryContext";
 import { completeOnboarding, useOnboardingStatus } from "@/hooks/useOnboarding";
+import { TELESCOPES } from "@/data/telescopes";
+import type { VisualPreset } from "@/lib/appSettings";
+import { formatAperture } from "@/lib/units";
 
-const STEP_COUNT = 5;
+const STEP_COUNT = 7;
+
+const PRESETS: { id: Exclude<VisualPreset, "custom">; label: string; note: string }[] =
+  [
+    { id: "beginner", label: "Beginner", note: "Clear labels and brighter stars" },
+    { id: "observer", label: "Observer", note: "Balanced density and labels" },
+    { id: "scientific", label: "Scientific", note: "Faint stars and both grids" },
+    { id: "minimal", label: "Minimal", note: "Clean field, few overlays" },
+  ];
 
 export default function Onboarding() {
   const status = useOnboardingStatus();
-  const { setLocation, confirmLocation } = useObservatory();
+  const {
+    setLocation,
+    confirmLocation,
+    bortleClass,
+    setBortleClass,
+    telescopeId,
+    setTelescopeId,
+    preferences,
+    updatePreferences,
+    applyVisualPreset,
+  } = useObservatory();
   const [step, setStep] = useState(0);
   const [geoState, setGeoState] = useState<"idle" | "loading" | "error">(
     "idle",
@@ -81,7 +102,7 @@ export default function Onboarding() {
       aria-labelledby="onboarding-title"
       className="fixed inset-0 z-[60] flex items-end justify-center bg-observatory-950/80 p-3 backdrop-blur-sm sm:items-center"
     >
-      <div className="w-full max-w-md rounded-2xl border border-observatory-line bg-observatory-900 p-5 shadow-2xl">
+      <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-observatory-line bg-observatory-900 p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-observatory-gold">
             Welcome · {step + 1} of {STEP_COUNT}
@@ -109,6 +130,10 @@ export default function Onboarding() {
               <li>· Times and positions are computed for your site.</li>
               <li>· Nothing is uploaded unless a feature needs it.</li>
             </ul>
+            <p className="mt-3 text-xs text-observatory-muted">
+              This takes about a minute. Every step is optional and can be
+              changed later in Settings.
+            </p>
           </div>
         )}
 
@@ -152,6 +177,175 @@ export default function Onboarding() {
         {step === 2 && (
           <div className="mt-2">
             <h2 id="onboarding-title" className="text-xl font-semibold">
+              How do you want to look around?
+            </h2>
+            <p className="mt-2 text-sm text-observatory-muted">
+              Manual uses drag and pinch. Motion aims the dome with your phone
+              when it has a compass and tilt sensor.
+            </p>
+
+            <div className="mt-4 space-y-2">
+              {(
+                [
+                  {
+                    id: "manual",
+                    label: "Manual controls",
+                    note: "Works on every device, no permission needed.",
+                  },
+                  {
+                    id: "motion",
+                    label: "Motion when available",
+                    note: "Still asks permission; falls back to manual.",
+                  },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() =>
+                    updatePreferences("navigation", {
+                      defaultMode: option.id,
+                    })
+                  }
+                  aria-pressed={
+                    preferences.navigation.defaultMode === option.id
+                  }
+                  className={`block w-full rounded-xl border px-3 py-2 text-left ${
+                    preferences.navigation.defaultMode === option.id
+                      ? "border-observatory-gold/60 bg-observatory-gold/10"
+                      : "border-observatory-line bg-observatory-950/40"
+                  }`}
+                >
+                  <span className="block text-sm font-medium text-observatory-text">
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-observatory-muted">
+                    {option.note}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="mt-2">
+            <h2 id="onboarding-title" className="text-xl font-semibold">
+              How dark is your sky?
+            </h2>
+            <p className="mt-2 text-sm text-observatory-muted">
+              Bortle 1 is a pristine dark site; 9 is an inner city. This only
+              changes how faint a target can be, not the measured weather.
+            </p>
+
+            <label
+              htmlFor="onboarding-bortle"
+              className="mt-4 block text-sm font-medium text-observatory-text"
+            >
+              Light pollution
+              <select
+                id="onboarding-bortle"
+                value={bortleClass}
+                onChange={(event) =>
+                  setBortleClass(Number(event.target.value))
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-base text-observatory-text"
+              >
+                {Array.from({ length: 9 }, (_, index) => index + 1).map(
+                  (level) => (
+                    <option key={level} value={level}>
+                      Bortle {level}
+                      {level === 1
+                        ? " — dark sky"
+                        : level === 9
+                          ? " — inner city"
+                          : ""}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+
+            <p className="mt-4 text-sm font-medium text-observatory-text">
+              Visual preset
+            </p>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyVisualPreset(preset.id)}
+                  aria-pressed={
+                    preferences.planetarium.preset === preset.id
+                  }
+                  className={`rounded-lg border px-2 py-2 text-left ${
+                    preferences.planetarium.preset === preset.id
+                      ? "border-observatory-gold/60 bg-observatory-gold/10"
+                      : "border-observatory-line bg-observatory-950/40"
+                  }`}
+                >
+                  <span className="block text-xs font-semibold text-observatory-text">
+                    {preset.label}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] leading-4 text-observatory-muted">
+                    {preset.note}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="mt-2">
+            <h2 id="onboarding-title" className="text-xl font-semibold">
+              Add a telescope if you have one
+            </h2>
+            <p className="mt-2 text-sm text-observatory-muted">
+              Optional. Equipment changes suitability and framing estimates;
+              without it, targets are rated for the naked eye.
+            </p>
+
+            <label
+              htmlFor="onboarding-telescope"
+              className="mt-4 block text-sm font-medium text-observatory-text"
+            >
+              Telescope
+              <select
+                id="onboarding-telescope"
+                value={telescopeId ?? "naked-eye"}
+                onChange={(event) =>
+                  setTelescopeId(
+                    event.target.value === "naked-eye"
+                      ? null
+                      : event.target.value,
+                  )
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-observatory-line bg-observatory-950 px-3 text-base text-observatory-text"
+              >
+                <option value="naked-eye">No telescope (naked eye)</option>
+                {TELESCOPES.map((telescope) => (
+                  <option key={telescope.id} value={telescope.id}>
+                    {telescope.name} ·{" "}
+                    {formatAperture(
+                      telescope.apertureMm,
+                      preferences.units.aperture,
+                    )}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <p className="mt-3 text-xs text-observatory-muted">
+              These are representative profiles, not verified product listings.
+              You can change or remove this later.
+            </p>
+          </div>
+        )}
+
+        {step === 5 && (
+          <div className="mt-2">
+            <h2 id="onboarding-title" className="text-xl font-semibold">
               Obstructions lower your real horizon
             </h2>
             <p className="mt-2 text-sm text-observatory-muted">
@@ -161,6 +355,7 @@ export default function Onboarding() {
             </p>
             <p className="mt-2 text-xs text-observatory-muted">
               The scanner is in beta: review every direction before saving.
+              Each saved site keeps its own horizon.
             </p>
             <Link
               href="/settings#horizon"
@@ -173,7 +368,7 @@ export default function Onboarding() {
           </div>
         )}
 
-        {step === 3 && (
+        {step === 6 && (
           <div className="mt-2">
             <h2 id="onboarding-title" className="text-xl font-semibold">
               Look around a complete sky
@@ -185,9 +380,8 @@ export default function Onboarding() {
               while the camera moves; sky below it is drawn dimmed, not hidden.
             </p>
             <p className="mt-2 text-xs text-observatory-muted">
-              Motion is optional and can be turned off at any time. Heading
-              accuracy depends on the device compass, so a north alignment step
-              is built in.
+              Appearance, units, and accessibility can be changed at any time
+              in Settings. Nothing here is required to use the planetarium.
             </p>
             <Link
               href="/sky"
@@ -195,30 +389,6 @@ export default function Onboarding() {
               className="mt-4 inline-flex min-h-11 items-center rounded-full border border-observatory-line px-4 text-sm font-medium text-observatory-text"
             >
               Open the planetarium
-            </Link>
-          </div>
-        )}
-
-        {step === 4 && (
-          <div className="mt-2">
-            <h2 id="onboarding-title" className="text-xl font-semibold">
-              The index is a comparison, not a probability
-            </h2>
-            <p className="mt-2 text-sm text-observatory-muted">
-              Each target gets 0–100 for right now, relative to the others. A
-              score of 80 does not mean an 80% chance of seeing it; weather and
-              horizon estimates can be wrong.
-            </p>
-            <p className="mt-2 text-xs text-observatory-muted">
-              Every target card lists the factors behind its score.
-            </p>
-            <Link
-              href="/"
-              onClick={close}
-              autoFocus
-              className="mt-4 inline-flex min-h-11 items-center rounded-full bg-observatory-gold px-4 text-sm font-semibold text-observatory-950"
-            >
-              Show tonight&apos;s sky
             </Link>
           </div>
         )}

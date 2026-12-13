@@ -9,13 +9,21 @@ import LocationSelector from "@/components/LocationSelector";
 import TelescopeSelector from "@/components/recommendations/TelescopeSelector";
 import TelescopesView from "@/components/pages/TelescopesView";
 import DataPrivacy from "@/components/settings/DataPrivacy";
+import DisplaySettings from "@/components/settings/DisplaySettings";
 import HorizonSettings from "@/components/settings/HorizonSettings";
+import NavigationSettings from "@/components/settings/NavigationSettings";
+import PlanetariumSettings from "@/components/settings/PlanetariumSettings";
+import PreferencesSettings from "@/components/settings/PreferencesSettings";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { getTelescope } from "@/data/telescopes";
 import { useUrlHash } from "@/lib/urlState";
 
 const SECTIONS = [
-  { id: "location", label: "Location" },
+  { id: "location", label: "Observatory" },
+  { id: "planetarium", label: "Planetarium" },
+  { id: "navigation", label: "Navigation" },
+  { id: "display", label: "Display" },
+  { id: "preferences", label: "Preferences" },
   { id: "equipment", label: "Equipment" },
   { id: "horizon", label: "Horizon" },
   { id: "data", label: "Data & privacy" },
@@ -40,6 +48,9 @@ export default function SettingsPage() {
     setBortleClass,
     horizon,
     telescopeId,
+    profiles,
+    activeProfile,
+    preferences,
   } = useObservatory();
 
   const hash = useUrlHash();
@@ -56,7 +67,13 @@ export default function SettingsPage() {
   const telescope = getTelescope(telescopeId);
 
   const status: Record<SectionId, string> = {
-    location: `${location.latitude.toFixed(2)}°, ${location.longitude.toFixed(2)}°`,
+    location: activeProfile
+      ? activeProfile.name
+      : `${location.latitude.toFixed(2)}°, ${location.longitude.toFixed(2)}°`,
+    planetarium: `${preferences.planetarium.preset} · V ≤ ${preferences.planetarium.limitingMagnitude.toFixed(1)}`,
+    navigation: `${preferences.navigation.defaultMode} · ${Math.round(preferences.navigation.defaultFov)}°`,
+    display: `${preferences.units.distance} · ${preferences.accessibility.textSize}`,
+    preferences: `${profiles.length} saved site${profiles.length === 1 ? "" : "s"}`,
     equipment: telescope ? telescope.name : "Naked eye",
     horizon:
       horizon.points.length > 0
@@ -155,6 +172,78 @@ export default function SettingsPage() {
                   }}
                 />
               </div>
+            </div>
+          </details>
+        </section>
+
+        <section id="planetarium" className="scroll-mt-20">
+          <details
+            {...sectionProps("planetarium")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Planetarium</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.planetarium}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+            <div className="border-t border-observatory-line/70 p-3">
+              <PlanetariumSettings />
+            </div>
+          </details>
+        </section>
+
+        <section id="navigation" className="scroll-mt-20">
+          <details
+            {...sectionProps("navigation")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Navigation</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.navigation}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+            <div className="border-t border-observatory-line/70 p-3">
+              <NavigationSettings />
+            </div>
+          </details>
+        </section>
+
+        <section id="display" className="scroll-mt-20">
+          <details
+            {...sectionProps("display")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Display</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.display}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+            <div className="border-t border-observatory-line/70 p-3">
+              <DisplaySettings />
+            </div>
+          </details>
+        </section>
+
+        <section id="preferences" className="scroll-mt-20">
+          <details
+            {...sectionProps("preferences")}
+            className="group rounded-xl border border-observatory-line bg-observatory-900"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-semibold">Preferences</h2>
+              <span className="flex min-w-0 items-center gap-2 text-[11px] text-observatory-muted">
+                <span className="truncate">{status.preferences}</span>
+                <DisclosureChevron className="h-3 w-3" />
+              </span>
+            </summary>
+            <div className="border-t border-observatory-line/70 p-3">
+              <PreferencesSettings />
             </div>
           </details>
         </section>

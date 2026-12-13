@@ -1,4 +1,6 @@
 import type { AstronomicalObject } from "@/types/astronomy";
+import type { AngularSizeUnit } from "@/lib/appSettings";
+import { formatAngularSize } from "@/lib/units";
 
 export function isExtendedObject(
   object: AstronomicalObject,
@@ -82,6 +84,7 @@ export function getMeanSurfaceBrightness(
 /** A short, provenance-aware angular-size label for recommendation cards. */
 export function describeAngularSize(
   object: AstronomicalObject,
+  unit: AngularSizeUnit = "auto",
 ): string | null {
   const width = object.angularWidthArcminutes;
   const height = object.angularHeightArcminutes;
@@ -93,16 +96,8 @@ export function describeAngularSize(
     height !== undefined &&
     Math.abs(width - height) >= 1
   ) {
-    return `${formatArcminutes(width)} × ${formatArcminutes(height)}`;
+    return `${formatAngularSize(width, unit)} × ${formatAngularSize(height, unit)}`;
   }
 
-  return formatArcminutes(width ?? height ?? 0);
-}
-
-function formatArcminutes(value: number): string {
-  if (value >= 60) {
-    return `${(value / 60).toFixed(2)}°`;
-  }
-
-  return `${value.toFixed(0)}′`;
+  return formatAngularSize(width ?? height ?? 0, unit);
 }

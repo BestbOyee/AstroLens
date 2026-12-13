@@ -9,6 +9,7 @@ import {
   getTrueFieldOfViewDegrees,
 } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
+import { formatAperture } from "@/lib/units";
 
 /**
  * Selects representative equipment for the shared recommendation context.
@@ -20,6 +21,7 @@ export default function TelescopeSelector() {
     setTelescopeId,
     eyepieceId,
     setEyepieceId,
+    preferences,
   } = useObservatory();
   const telescope = getTelescope(telescopeId);
   const eyepiece = getEyepiece(eyepieceId);
@@ -69,7 +71,8 @@ export default function TelescopeSelector() {
             <option value="naked-eye">No telescope (naked eye)</option>
             {TELESCOPES.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.name} · {entry.apertureMm} mm
+                {entry.name} ·{" "}
+                {formatAperture(entry.apertureMm, preferences.units.aperture)}
               </option>
             ))}
           </select>

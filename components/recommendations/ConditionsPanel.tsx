@@ -1,3 +1,7 @@
+"use client";
+
+import { useObservatory } from "@/context/ObservatoryContext";
+import { formatWindSpeed } from "@/lib/units";
 import type { ObservingReport } from "@/lib/recommendations";
 import type { WeatherInput } from "@/lib/observingConditions";
 
@@ -18,6 +22,7 @@ export default function ConditionsPanel({
   /** Two columns on phones, for pages that already scroll a long way. */
   compact?: boolean;
 }) {
+  const { preferences } = useObservatory();
   const { sun, moon, weather: weatherAssessment } = conditions;
 
   return (
@@ -59,7 +64,11 @@ export default function ConditionsPanel({
                 {weather.relativeHumidity.toFixed(0)}% humidity
               </p>
               <p className="mt-0.5 text-xs text-observatory-muted">
-                {weather.windSpeedKmh.toFixed(0)} km/h wind
+                {formatWindSpeed(
+                  weather.windSpeedKmh,
+                  preferences.units.windSpeed,
+                )}{" "}
+                wind
                 {weather.visibilityKm !== undefined
                   ? ` · ${weather.visibilityKm.toFixed(0)} km visibility`
                   : ""}

@@ -15,6 +15,7 @@ import {
 } from "@/lib/diagnostics";
 
 const STORED_KEYS = {
+  "settings-v2": "astrolens-settings-v2",
   "observatory-settings": "astrolens-observatory-settings",
   "saved-locations": "astrolens-saved-locations",
   "camera-calibration": "astrolens-camera-calibration",

@@ -12,8 +12,12 @@ import type {
   HorizonProfile,
   ObserverLocation,
 } from "@/types/astronomy";
-
-import { useObservatorySettings } from "@/hooks/useObservatorySettings";
+import type {
+  AppPreferences,
+  ObservatoryProfile,
+  VisualPreset,
+} from "@/lib/appSettings";
+import { useAppSettings } from "@/hooks/useAppSettings";
 
 interface ObservatoryContextValue {
   location: ObserverLocation;
@@ -35,6 +39,29 @@ interface ObservatoryContextValue {
   setTelescopeId: (id: string | null) => void;
   eyepieceId: string;
   setEyepieceId: (id: string) => void;
+
+  /** Saved observing sites, each with its own horizon and Bortle estimate. */
+  profiles: ObservatoryProfile[];
+  activeProfileId: string | null;
+  defaultProfileId: string | null;
+  activeProfile: ObservatoryProfile | null;
+  addProfile: (name: string, notes?: string) => ObservatoryProfile | null;
+  updateProfile: (
+    id: string,
+    partial: Partial<Omit<ObservatoryProfile, "id">>,
+  ) => void;
+  deleteProfile: (id: string) => void;
+  setActiveProfile: (id: string) => void;
+  setDefaultProfile: (id: string | null) => void;
+
+  preferences: AppPreferences;
+  updatePreferences: <K extends keyof AppPreferences>(
+    section: K,
+    partial: Partial<AppPreferences[K]>,
+  ) => void;
+  applyVisualPreset: (preset: Exclude<VisualPreset, "custom">) => void;
+  resetPreferences: () => void;
+  resetAll: () => void;
 }
 
 const ObservatoryContext =
@@ -45,36 +72,44 @@ export function ObservatoryProvider({
 }: {
   children: ReactNode;
 }) {
-  const { settings, loaded, update } = useObservatorySettings();
+  const { settings, loaded, actions } = useAppSettings();
+
+  const activeProfile = useMemo(
+    () =>
+      settings.profiles.find(
+        (profile) => profile.id === settings.activeProfileId,
+      ) ?? null,
+    [settings.profiles, settings.activeProfileId],
+  );
 
   const setLocation = useCallback(
-    (location: ObserverLocation) => update({ location }),
-    [update],
+    (location: ObserverLocation) => actions.setLocation(location),
+    [actions],
   );
 
   const setHorizon = useCallback(
-    (horizon: HorizonProfile) => update({ horizon }),
-    [update],
+    (horizon: HorizonProfile) => actions.setHorizon(horizon),
+    [actions],
   );
 
   const setBortleClass = useCallback(
-    (level: number) => update({ bortleClass: level }),
-    [update],
+    (level: number) => actions.setBortleClass(level),
+    [actions],
   );
 
   const setTelescopeId = useCallback(
-    (id: string | null) => update({ telescopeId: id }),
-    [update],
+    (id: string | null) => actions.setTelescopeId(id),
+    [actions],
   );
 
   const setEyepieceId = useCallback(
-    (id: string) => update({ eyepieceId: id }),
-    [update],
+    (id: string) => actions.setEyepieceId(id),
+    [actions],
   );
 
   const confirmLocation = useCallback(
-    () => update({ locationConfirmed: true }),
-    [update],
+    () => actions.confirmLocation(),
+    [actions],
   );
 
   const value = useMemo<ObservatoryContextValue>(
@@ -92,10 +127,26 @@ export function ObservatoryProvider({
       setTelescopeId,
       eyepieceId: settings.eyepieceId,
       setEyepieceId,
+      profiles: settings.profiles,
+      activeProfileId: settings.activeProfileId,
+      defaultProfileId: settings.defaultProfileId,
+      activeProfile,
+      addProfile: actions.addProfile,
+      updateProfile: actions.updateProfile,
+      deleteProfile: actions.deleteProfile,
+      setActiveProfile: actions.setActiveProfile,
+      setDefaultProfile: actions.setDefaultProfile,
+      preferences: settings.preferences,
+      updatePreferences: actions.updatePreferences,
+      applyVisualPreset: actions.applyVisualPreset,
+      resetPreferences: actions.resetPreferences,
+      resetAll: actions.resetAll,
     }),
     [
       settings,
       loaded,
+      activeProfile,
+      actions,
       setLocation,
       confirmLocation,
       setHorizon,

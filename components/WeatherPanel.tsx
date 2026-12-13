@@ -1,5 +1,8 @@
+"use client";
 
 import type { CurrentWeather } from "@/hooks/useCurrentWeather";
+import { useObservatory } from "@/context/ObservatoryContext";
+import { formatTemperature, formatWindSpeed } from "@/lib/units";
 
 interface WeatherPanelProps {
   weather: CurrentWeather | null;
@@ -29,6 +32,8 @@ export default function WeatherPanel({
   error,
   lastUpdated,
 }: WeatherPanelProps) {
+  const { preferences } = useObservatory();
+
   return (
     <section className="space-y-3 rounded-xl border border-observatory-line p-4">
       <div>
@@ -63,7 +68,10 @@ export default function WeatherPanel({
             <div>
               <p className="text-sm text-observatory-muted">Temperature</p>
               <p className="text-lg font-semibold">
-                {weather.temperatureC.toFixed(1)} °C
+                {formatTemperature(
+                  weather.temperatureC,
+                  preferences.units.temperature,
+                )}
               </p>
             </div>
 
@@ -84,7 +92,10 @@ export default function WeatherPanel({
             <div>
               <p className="text-sm text-observatory-muted">Wind</p>
               <p className="text-lg font-semibold">
-                {weather.windSpeedKmh.toFixed(1)} km/h
+                {formatWindSpeed(
+                  weather.windSpeedKmh,
+                  preferences.units.windSpeed,
+                )}
               </p>
             </div>
           </div>

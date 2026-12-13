@@ -5,6 +5,7 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { ConstellationLabel } from "@/lib/constellationLabels";
+import type { EquatorialGridSegment } from "@/lib/equatorialGrid";
 import { buildSkyGrid } from "@/lib/skyGrid";
 import {
   LABEL_SCREEN_PX,
@@ -81,6 +82,8 @@ interface CameraOrientationProps {
   pitch: number;
   fov: number;
   motion?: SkyMotionCamera;
+  /** Exponential time constant for sensor smoothing, in seconds. */
+  motionSmoothing?: number;
 }
 
 /** Sensor state handed to the camera; the quaternion is mutated outside React. */
@@ -99,10 +102,21 @@ interface SkyScene3DProps extends CameraOrientationProps {
   targetPath: SkyTargetPath | null;
   constellationLabels: ConstellationLabel[];
   showGrid: boolean;
+  showEquatorialGrid: boolean;
+  equatorialSegments: EquatorialGridSegment[];
   showHorizon: boolean;
   showStarNames: boolean;
+  showObjectLabels: boolean;
+  showConstellationLines: boolean;
   showConstellationNames: boolean;
   showGround: boolean;
+  showCardinals: boolean;
+  showZenith: boolean;
+  starBrightnessScale: number;
+  starSizeScale: number;
+  starColor: boolean;
+  highContrastLabels: boolean;
+  motionSmoothing?: number;
   selectedTargetId: string | null;
   /** Selected catalog star, always labelled even below the label limit. */
   selectedStarName?: string | null;
@@ -294,6 +308,56 @@ function SkyGrid({ fov }: { fov: number }) {
         );
       })}
     </group>
+  );
+}
+
+function EquatorialGrid({
+  segments,
+}: {
+  segments: EquatorialGridSegment[];
+}) {
+  const positions = useMemo(() => {
+    const points = new Float32Array(segments.length * 6);
+
+    segments.forEach((segment, index) => {
+      const from = horizonToVector(
+        segment.from.altitude,
+        segment.from.azimuth,
+        SKY_GRID_RADIUS,
+      );
+      const to = horizonToVector(
+        segment.to.altitude,
+        segment.to.azimuth,
+        SKY_GRID_RADIUS,
+      );
+      const offset = index * 6;
+
+      points[offset] = from.x;
+      points[offset + 1] = from.y;
+      points[offset + 2] = from.z;
+      points[offset + 3] = to.x;
+      points[offset + 4] = to.y;
+      points[offset + 5] = to.z;
+    });
+
+    return points;
+  }, [segments]);
+
+  if (segments.length === 0) return null;
+
+  return (
+    <lineSegments renderOrder={0}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial
+        color="#6f8fae"
+        transparent
+        opacity={0.2}
+        depthTest={false}
+        depthWrite={false}
+      />
+    </lineSegments>
   );
 }
 
@@ -603,11 +667,17 @@ function StarField({
   fov,
   onSelectStar,
   dimBelowHorizon,
+  brightnessScale,
+  sizeScale,
+  useCatalogColor,
 }: {
   stars: SkyStar[];
   fov: number;
   onSelectStar: (name: string) => void;
   dimBelowHorizon: boolean;
+  brightnessScale: number;
+  sizeScale: number;
+  useCatalogColor: boolean;
 }) {
   const height = useThree((state) => state.size.height);
   const dpr = useThree((state) => state.viewport.dpr);
@@ -635,21 +705,26 @@ function StarField({
       );
       // Colour comes from the catalog's measured B−V index, muted toward
       // white; stars without photometry stay neutral rather than invented.
+      // The preference can switch to a neutral field without touching data.
       const color = new THREE.Color(
-        starColorFromColorIndex(star.colorIndex),
+        useCatalogColor
+          ? starColorFromColorIndex(star.colorIndex)
+          : "#dce8f5",
       );
       color.multiplyScalar(0.82 + 0.18 * starBrightness(star.magnitude));
 
       positions[index * 3] = position.x;
       positions[index * 3 + 1] = position.y;
       positions[index * 3 + 2] = position.z;
-      sizes[index] = starSizePx(star.magnitude);
+      sizes[index] = starSizePx(star.magnitude) * sizeScale;
       // Stars below the mathematical horizon stay in the data and on the
       // sphere, but the ground veil plus this dimming keep them subordinate
       // to the part of the sky the observer can actually see.
       brightness[index] =
-        starBrightness(star.magnitude) *
-        (dimBelowHorizon && star.altitude < 0 ? 0.85 : 1);
+        Math.min(
+          1,
+          starBrightness(star.magnitude) * brightnessScale,
+        ) * (dimBelowHorizon && star.altitude < 0 ? 0.85 : 1);
       color.toArray(colors, index * 3);
     });
 
@@ -672,7 +747,7 @@ function StarField({
     );
 
     return nextGeometry;
-  }, [stars, dimBelowHorizon]);
+  }, [stars, dimBelowHorizon, brightnessScale, sizeScale, useCatalogColor]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -792,17 +867,21 @@ function createTextLabel(
 
 const starLabelTextures = new Map<string, LabelTexture>();
 
-function getStarLabelTexture(name: string): LabelTexture {
-  const cached = starLabelTextures.get(name);
+function getStarLabelTexture(
+  name: string,
+  highContrast: boolean,
+): LabelTexture {
+  const key = `${highContrast ? "high" : "normal"}:${name}`;
+  const cached = starLabelTextures.get(key);
   if (cached) return cached;
 
   const label = createTextLabel(name, {
-    color: "#d4e2f1",
+    color: highContrast ? "#ffffff" : "#d4e2f1",
     fontPx: 40,
-    weight: 600,
+    weight: highContrast ? 700 : 600,
   });
 
-  starLabelTextures.set(name, label);
+  starLabelTextures.set(key, label);
 
   return label;
 }
@@ -817,11 +896,13 @@ function StarLabels({
   fov,
   selectedStarName,
   onSelectStar,
+  highContrast,
 }: {
   stars: SkyStar[];
   fov: number;
   selectedStarName?: string | null;
   onSelectStar: (name: string) => void;
+  highContrast: boolean;
 }) {
   // The full scene includes the lower hemisphere; labels belong to the sky
   // above the ground, and labelling both halves would double the clutter.
@@ -862,7 +943,7 @@ function StarLabels({
           star.azimuth,
           STAR_LABEL_RADIUS,
         );
-        const label = getStarLabelTexture(star.name);
+        const label = getStarLabelTexture(star.name, highContrast);
 
         return (
           <sprite
@@ -878,7 +959,7 @@ function StarLabels({
             <spriteMaterial
               map={label.texture}
               transparent
-              opacity={0.92}
+              opacity={highContrast ? 1 : 0.92}
               depthTest={false}
               depthWrite={false}
             />
@@ -891,17 +972,21 @@ function StarLabels({
 
 const constellationLabelTextures = new Map<string, LabelTexture>();
 
-function getConstellationLabelTexture(name: string): LabelTexture {
-  const cached = constellationLabelTextures.get(name);
+function getConstellationLabelTexture(
+  name: string,
+  highContrast: boolean,
+): LabelTexture {
+  const key = `${highContrast ? "high" : "normal"}:${name}`;
+  const cached = constellationLabelTextures.get(key);
   if (cached) return cached;
 
   const label = createTextLabel(name, {
-    color: "#93a9c0",
+    color: highContrast ? "#e8f1fb" : "#93a9c0",
     fontPx: 38,
-    weight: 600,
+    weight: highContrast ? 700 : 600,
   });
 
-  constellationLabelTextures.set(name, label);
+  constellationLabelTextures.set(key, label);
 
   return label;
 }
@@ -909,9 +994,11 @@ function getConstellationLabelTexture(name: string): LabelTexture {
 function ConstellationNameLabels({
   labels,
   fov,
+  highContrast,
 }: {
   labels: ConstellationLabel[];
   fov: number;
+  highContrast: boolean;
 }) {
   const viewportHeight = useThree((state) => state.size.height);
   const labelHeight = spriteWorldHeight({
@@ -931,7 +1018,10 @@ function ConstellationNameLabels({
           constellation.azimuth,
           SKY_DOME_RADIUS * 0.93,
         );
-        const label = getConstellationLabelTexture(constellation.name);
+        const label = getConstellationLabelTexture(
+          constellation.name,
+          highContrast,
+        );
 
         return (
           <sprite
@@ -943,7 +1033,7 @@ function ConstellationNameLabels({
             <spriteMaterial
               map={label.texture}
               transparent
-              opacity={0.85}
+              opacity={highContrast ? 1 : 0.85}
               depthTest={false}
               depthWrite={false}
             />
@@ -1236,10 +1326,12 @@ function TargetLabels({
   targets,
   fov,
   onSelectTarget,
+  highContrast,
 }: {
   targets: SkyTarget[];
   fov: number;
   onSelectTarget: (id: string) => void;
+  highContrast: boolean;
 }) {
   const viewportWidth = useThree((state) => state.size.width);
   const viewportHeight = useThree((state) => state.size.height);
@@ -1303,10 +1395,16 @@ function TargetLabels({
       widthsPx[index] = cell ? LABEL_SCREEN_PX.target * aspect : 0;
       opacities[index] = cell
         ? target.altitude < 0
-          ? 0.32
+          ? highContrast
+            ? 0.55
+            : 0.32
           : target.blocked
-            ? 0.72
-            : 0.9
+            ? highContrast
+              ? 0.9
+              : 0.72
+            : highContrast
+              ? 1
+              : 0.9
         : 0;
     });
 
@@ -1358,7 +1456,7 @@ function TargetLabels({
     );
 
     return { geometry, anchors, widthsPx };
-  }, [targets, atlas, worldHeight]);
+  }, [targets, atlas, worldHeight, highContrast]);
 
   useEffect(() => () => layout?.geometry.dispose(), [layout]);
 
@@ -1790,11 +1888,15 @@ function TargetField({
   fov,
   selectedTargetId,
   onSelectTarget,
+  highContrastLabels,
+  showLabels,
 }: {
   targets: SkyTarget[];
   fov: number;
   selectedTargetId: string | null;
   onSelectTarget: (id: string) => void;
+  highContrastLabels: boolean;
+  showLabels: boolean;
 }) {
   const viewportHeight = useThree((state) => state.size.height);
   const dpr = useThree((state) => state.viewport.dpr);
@@ -1956,11 +2058,14 @@ function TargetField({
         />
       </points>
 
-      <TargetLabels
-        targets={targets}
-        fov={fov}
-        onSelectTarget={onSelectTarget}
-      />
+      {showLabels && (
+        <TargetLabels
+          targets={targets}
+          fov={fov}
+          onSelectTarget={onSelectTarget}
+          highContrast={highContrastLabels}
+        />
+      )}
     </>
   );
 }
@@ -2081,6 +2186,7 @@ function CameraOrientation({
   pitch,
   fov,
   motion,
+  motionSmoothing,
 }: CameraOrientationProps) {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null);
   const activeCamera = useThree((state) => state.camera);
@@ -2133,6 +2239,9 @@ function CameraOrientation({
         smoothedRef.current,
         target,
         Math.min(delta, 0.25),
+        motionSmoothing === undefined
+          ? undefined
+          : { timeConstantSeconds: motionSmoothing },
       );
     }
 
@@ -2202,10 +2311,21 @@ export default function SkyScene3D({
   targetPath,
   constellationLabels,
   showGrid,
+  showEquatorialGrid,
+  equatorialSegments,
   showHorizon,
   showStarNames,
+  showObjectLabels,
+  showConstellationLines,
   showConstellationNames,
   showGround,
+  showCardinals,
+  showZenith,
+  starBrightnessScale,
+  starSizeScale,
+  starColor,
+  highContrastLabels,
+  motionSmoothing,
   selectedTargetId,
   selectedStarName,
   onSelectTarget,
@@ -2213,16 +2333,30 @@ export default function SkyScene3D({
 }: SkyScene3DProps) {
   return (
     <>
-      <CameraOrientation yaw={yaw} pitch={pitch} fov={fov} motion={motion} />
+      <CameraOrientation
+        yaw={yaw}
+        pitch={pitch}
+        fov={fov}
+        motion={motion}
+        motionSmoothing={motionSmoothing}
+      />
       <SkyDome />
       {showGround && <GroundVeil />}
       {showGrid && <SkyGrid fov={fov} />}
-      <ConstellationLines segments={constellationSegments} />
+      {showEquatorialGrid && (
+        <EquatorialGrid segments={equatorialSegments} />
+      )}
+      {showConstellationLines && (
+        <ConstellationLines segments={constellationSegments} />
+      )}
       <StarField
         stars={stars}
         fov={fov}
         onSelectStar={onSelectStar}
         dimBelowHorizon={showGround}
+        brightnessScale={starBrightnessScale}
+        sizeScale={starSizeScale}
+        useCatalogColor={starColor}
       />
       {(showStarNames || selectedStarName) && (
         <StarLabels
@@ -2230,12 +2364,14 @@ export default function SkyScene3D({
           fov={fov}
           selectedStarName={selectedStarName}
           onSelectStar={onSelectStar}
+          highContrast={highContrastLabels}
         />
       )}
       {showConstellationNames && (
         <ConstellationNameLabels
           labels={constellationLabels}
           fov={fov}
+          highContrast={highContrastLabels}
         />
       )}
       <TargetPathLine path={targetPath} />
@@ -2247,11 +2383,13 @@ export default function SkyScene3D({
         fov={fov}
         selectedTargetId={selectedTargetId}
         onSelectTarget={onSelectTarget}
+        highContrastLabels={highContrastLabels}
+        showLabels={showObjectLabels}
       />
       <HorizonRing />
       <HorizonTicks />
-      <CardinalLabels fov={fov} />
-      <ZenithReference fov={fov} />
+      {showCardinals && <CardinalLabels fov={fov} />}
+      {showZenith && <ZenithReference fov={fov} />}
     </>
   );
 }

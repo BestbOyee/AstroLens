@@ -5,6 +5,7 @@ import AppNavigation from "@/components/AppNavigation";
 import DiagnosticsReporter from "@/components/DiagnosticsReporter";
 import OfflineNotice from "@/components/OfflineNotice";
 import Onboarding from "@/components/Onboarding";
+import SettingsEffects from "@/components/SettingsEffects";
 import { ObservatoryProvider } from "@/context/ObservatoryContext";
 import "./globals.css";
 
@@ -59,6 +60,7 @@ export default function RootLayout({
           Skip to content
         </a>
         <ObservatoryProvider>
+          <SettingsEffects />
           <DiagnosticsReporter />
           <AppNavigation />
           <Onboarding />

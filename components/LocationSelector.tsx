@@ -1,28 +1,44 @@
-
 "use client";
 
 import { useState } from "react";
 import type { ObserverLocation } from "@/types/astronomy";
-import { useSavedLocations } from "@/hooks/useSavedLocations";
-import type { SavedLocation } from "@/lib/savedLocations";
+import { useObservatory } from "@/context/ObservatoryContext";
+import { elevationToMetres, metresToElevation } from "@/lib/units";
 
 type LocationSelectorProps = {
   location: ObserverLocation;
   onChange: (location: ObserverLocation) => void;
 };
 
+/**
+ * Observing sites are profiles, not just coordinates: each one keeps its own
+ * horizon, Bortle estimate, and notes. Selecting a profile applies all three
+ * together, so an obstruction measured at home can never leak into a dark-site
+ * calculation.
+ */
 export default function LocationSelector({
   location,
   onChange,
 }: LocationSelectorProps) {
   const {
-    locations: savedLocations,
-    error: storageError,
-    add: addSavedLocation,
-    remove: removeSavedLocation,
-  } = useSavedLocations();
+    profiles,
+    activeProfileId,
+    defaultProfileId,
+    addProfile,
+    updateProfile,
+    deleteProfile,
+    setActiveProfile,
+    setDefaultProfile,
+    confirmLocation,
+    preferences,
+  } = useObservatory();
+
   const [locationName, setLocationName] = useState("");
-  const [selectedLocationId, setSelectedLocationId] = useState("");
+  const [locationNotes, setLocationNotes] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editTimeZone, setEditTimeZone] = useState("");
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -35,7 +51,10 @@ export default function LocationSelector({
     value: string;
   } | null>(null);
 
-  const DRAFT_RANGES: Record<"latitude" | "longitude" | "elevation", [number, number] | null> = {
+  const DRAFT_RANGES: Record<
+    "latitude" | "longitude" | "elevation",
+    [number, number] | null
+  > = {
     latitude: [-90, 90],
     longitude: [-180, 180],
     elevation: null,
@@ -43,7 +62,7 @@ export default function LocationSelector({
 
   function parseDraft(
     field: "latitude" | "longitude" | "elevation",
-    raw: string
+    raw: string,
   ): number | null {
     const trimmed = raw.trim();
     if (trimmed === "") return null;
@@ -60,7 +79,14 @@ export default function LocationSelector({
   function commitDraft(field: "latitude" | "longitude" | "elevation") {
     if (draft && draft.field === field) {
       const parsed = parseDraft(field, draft.value);
-      if (parsed !== null) updateLocation(field, parsed);
+      if (parsed !== null) {
+        updateLocation(
+          field,
+          field === "elevation"
+            ? elevationToMetres(parsed, preferences.units.elevation)
+            : parsed,
+        );
+      }
     }
 
     setDraft(null);
@@ -68,42 +94,26 @@ export default function LocationSelector({
 
   const draftIsInvalid = (() => {
     if (!draft) return false;
-    return draft.value.trim() !== "" && parseDraft(draft.field, draft.value) === null;
+    return (
+      draft.value.trim() !== "" && parseDraft(draft.field, draft.value) === null
+    );
   })();
 
-  function updateLocation(
-    field: keyof ObserverLocation,
-    value: number
-  ) {
-    // Ignore empty or invalid number input.
-    if (!Number.isFinite(value)) {
-      return;
-    }
-  
-    // Validate latitude and longitude ranges.
-    if (field === "latitude" && (value < -90 || value > 90)) {
-      return;
-    }
-  
-    if (field === "longitude" && (value < -180 || value > 180)) {
-      return;
-    }
-  
-    onChange({
-      ...location,
-      [field]: value,
-    });
-  
-    setSelectedLocationId("");
+  function updateLocation(field: keyof ObserverLocation, value: number) {
+    if (!Number.isFinite(value)) return;
+
+    if (field === "latitude" && (value < -90 || value > 90)) return;
+    if (field === "longitude" && (value < -180 || value > 180)) return;
+
+    onChange({ ...location, [field]: value });
+    confirmLocation();
   }
 
   function useMyLocation() {
     setGeoError("");
 
     if (!("geolocation" in navigator)) {
-      setGeoError(
-        "Geolocation is not supported by this browser."
-      );
+      setGeoError("Geolocation is not supported by this browser.");
       return;
     }
 
@@ -118,10 +128,9 @@ export default function LocationSelector({
             position.coords.altitude !== null &&
             Number.isFinite(position.coords.altitude)
               ? position.coords.altitude
-              : location.elevation,
+              : location.elevation ?? 0,
         });
-
-        setSelectedLocationId("");
+        confirmLocation();
         setGeoLoading(false);
       },
       (error) => {
@@ -133,16 +142,11 @@ export default function LocationSelector({
 
         setGeoError(
           messages[error.code] ??
-            "Unable to retrieve your location. Enter coordinates manually."
+            "Unable to retrieve your location. Enter coordinates manually.",
         );
-
         setGeoLoading(false);
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 60000,
-      }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
   }
 
@@ -152,7 +156,7 @@ export default function LocationSelector({
     const name = locationName.trim();
 
     if (!name) {
-      setSaveError("Enter a name for this observing location.");
+      setSaveError("Enter a name for this observing site.");
       return;
     }
 
@@ -162,48 +166,49 @@ export default function LocationSelector({
       location.latitude > 90 ||
       !Number.isFinite(location.longitude) ||
       location.longitude < -180 ||
-      location.longitude > 180 ||
-      !Number.isFinite(location.elevation)
+      location.longitude > 180
     ) {
-      setSaveError("Enter valid coordinates and elevation first.");
+      setSaveError("Enter valid coordinates first.");
       return;
     }
 
-    const saved: SavedLocation = {
-      id: crypto.randomUUID(),
-      name,
-      latitude: location.latitude,
-      longitude: location.longitude,
-      elevation: location.elevation ?? 0,
-    };
-
-    addSavedLocation(saved);
-    setSelectedLocationId(saved.id);
-    setLocationName("");
-  }
-
-  function selectSavedLocation(id: string) {
-    setSelectedLocationId(id);
-    setGeoError("");
-    setSaveError("");
-
-    const saved = savedLocations.find((item) => item.id === id);
-
-    if (!saved) return;
-
-    onChange({
-      latitude: saved.latitude,
-      longitude: saved.longitude,
-      elevation: saved.elevation,
-    });
-  }
-
-  function deleteSavedLocation(id: string) {
-    removeSavedLocation(id);
-
-    if (selectedLocationId === id) {
-      setSelectedLocationId("");
+    if (profiles.length >= 50) {
+      setSaveError("The saved-site limit is 50. Delete a site before adding another.");
+      return;
     }
+
+    addProfile(name, locationNotes);
+    setLocationName("");
+    setLocationNotes("");
+  }
+
+  function startEditing(id: string) {
+    const profile = profiles.find((entry) => entry.id === id);
+    if (!profile) return;
+
+    setEditingId(id);
+    setEditName(profile.name);
+    setEditNotes(profile.notes);
+    setEditTimeZone(profile.timeZone ?? "");
+  }
+
+  function saveEditing(id: string) {
+    const name = editName.trim();
+
+    if (!name) {
+      setSaveError("A site name cannot be empty.");
+      return;
+    }
+
+    updateProfile(id, {
+      name,
+      notes: editNotes.trim().slice(0, 500),
+      timeZone: editTimeZone.trim()
+        ? editTimeZone.trim().slice(0, 64)
+        : undefined,
+    });
+    setEditingId(null);
+    setSaveError("");
   }
 
   const inputClass =
@@ -214,12 +219,10 @@ export default function LocationSelector({
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-base font-semibold text-white">
-          Observing Location
-        </h3>
+        <h3 className="text-base font-semibold text-white">Observing sites</h3>
         <p className="mt-1 text-sm text-observatory-muted">
-          Enter coordinates, use your current location, or select a
-          saved observing site.
+          Each site keeps its own coordinates, horizon, and light-pollution
+          estimate. Switching sites updates every calculation.
         </p>
       </div>
 
@@ -235,7 +238,7 @@ export default function LocationSelector({
 
         <p className="mt-2 text-xs text-observatory-muted">
           Your browser will ask for permission. Location access generally
-          requires HTTPS or localhost.
+          requires HTTPS or localhost. This updates the active site.
         </p>
 
         {geoError && (
@@ -246,52 +249,164 @@ export default function LocationSelector({
       </div>
 
       <div>
-        <label htmlFor="saved-location" className={labelClass}>
-          Saved observing locations
-        </label>
+        <h4 className="text-sm font-semibold text-observatory-text">
+          Saved sites
+        </h4>
 
-        <select
-          id="saved-location"
-          value={selectedLocationId}
-          onChange={(event) => selectSavedLocation(event.target.value)}
-          className={inputClass}
-        >
-          <option value="">Use manually entered coordinates</option>
+        {profiles.length === 0 ? (
+          <p className="mt-2 rounded-lg border border-dashed border-observatory-line px-3 py-3 text-xs text-observatory-muted">
+            No saved sites yet. Enter coordinates below, then save them with a
+            name so the horizon stays attached to this place.
+          </p>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {profiles.map((profile) => {
+              const active = profile.id === activeProfileId;
+              const isDefault = profile.id === defaultProfileId;
 
-          {savedLocations.map((saved) => (
-            <option key={saved.id} value={saved.id}>
-              {saved.name}
-            </option>
-          ))}
-        </select>
-
-        {savedLocations.length > 0 && (
-          <ul className="mt-3 space-y-2">
-            {savedLocations.map((saved) => (
-              <li
-                key={saved.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-observatory-text">
-                    {saved.name}
-                  </p>
-                  <p className="text-xs text-observatory-muted">
-                    {saved.latitude.toFixed(4)},{" "}
-                    {saved.longitude.toFixed(4)}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => deleteSavedLocation(saved.id)}
-                  aria-label={`Delete ${saved.name}`}
-                  className="shrink-0 rounded-md px-2 py-1 text-sm text-observatory-muted hover:bg-observatory-800 hover:text-red-400"
+              return (
+                <li
+                  key={profile.id}
+                  className={`rounded-lg border px-3 py-2 ${
+                    active
+                      ? "border-observatory-gold/60 bg-observatory-gold/10"
+                      : "border-observatory-line bg-observatory-900"
+                  }`}
                 >
-                  Delete
-                </button>
-              </li>
-            ))}
+                  <div className="flex items-start justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveProfile(profile.id)}
+                      aria-pressed={active}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-medium text-observatory-text">
+                          {profile.name}
+                        </span>
+                        {active && (
+                          <span className="rounded-full bg-observatory-gold/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-observatory-gold">
+                            Active
+                          </span>
+                        )}
+                        {isDefault && (
+                          <span className="rounded-full border border-observatory-line px-1.5 py-0.5 text-[10px] text-observatory-muted">
+                            Default
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-0.5 block text-xs tabular-nums text-observatory-muted">
+                        {profile.latitude.toFixed(4)},{" "}
+                        {profile.longitude.toFixed(4)} · Bortle{" "}
+                        {profile.bortleClass} ·{" "}
+                        {profile.horizon.points.length > 0
+                          ? `${profile.horizon.points.length} horizon directions`
+                          : "open horizon"}
+                      </span>
+                      {profile.notes && (
+                        <span className="mt-1 block text-[11px] leading-4 text-observatory-muted">
+                          {profile.notes}
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDefaultProfile(isDefault ? null : profile.id)
+                        }
+                        aria-pressed={isDefault}
+                        aria-label={
+                          isDefault
+                            ? `Unset ${profile.name} as default`
+                            : `Set ${profile.name} as default`
+                        }
+                        className={`min-h-9 rounded-md px-2 text-xs ${
+                          isDefault
+                            ? "text-observatory-gold"
+                            : "text-observatory-muted hover:text-observatory-text"
+                        }`}
+                      >
+                        {isDefault ? "★" : "☆"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditing(profile.id)}
+                        className="min-h-9 rounded-md px-2 text-xs text-observatory-muted hover:text-observatory-text"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteProfile(profile.id)}
+                        aria-label={`Delete ${profile.name}`}
+                        className="min-h-9 rounded-md px-2 text-xs text-observatory-muted hover:text-red-400"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  {editingId === profile.id && (
+                    <form
+                      className="mt-2 space-y-2 border-t border-observatory-line/70 pt-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        saveEditing(profile.id);
+                      }}
+                    >
+                      <label className="block text-xs text-observatory-muted">
+                        Site name
+                        <input
+                          value={editName}
+                          onChange={(event) => setEditName(event.target.value)}
+                          maxLength={60}
+                          className={inputClass}
+                        />
+                      </label>
+                      <label className="block text-xs text-observatory-muted">
+                        Time zone (optional)
+                        <input
+                          value={editTimeZone}
+                          onChange={(event) =>
+                            setEditTimeZone(event.target.value)
+                          }
+                          placeholder="e.g. America/New_York"
+                          maxLength={64}
+                          className={inputClass}
+                        />
+                      </label>
+                      <label className="block text-xs text-observatory-muted">
+                        Notes
+                        <textarea
+                          value={editNotes}
+                          onChange={(event) => setEditNotes(event.target.value)}
+                          maxLength={500}
+                          rows={2}
+                          className={inputClass}
+                        />
+                      </label>
+                      <div className="flex gap-2">
+                        <button
+                          type="submit"
+                          className="min-h-11 rounded-lg bg-observatory-gold px-3 text-xs font-semibold text-observatory-950"
+                        >
+                          Save changes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="min-h-11 rounded-lg border border-observatory-line px-3 text-xs text-observatory-muted"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -326,9 +441,7 @@ export default function LocationSelector({
               aria-invalid={draft?.field === "latitude" && draftIsInvalid}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-observatory-muted">
-              −90 to 90
-            </p>
+            <p className="mt-1 text-xs text-observatory-muted">−90 to 90</p>
           </div>
 
           <div>
@@ -355,14 +468,12 @@ export default function LocationSelector({
               aria-invalid={draft?.field === "longitude" && draftIsInvalid}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-observatory-muted">
-              −180 to 180
-            </p>
+            <p className="mt-1 text-xs text-observatory-muted">−180 to 180</p>
           </div>
 
           <div>
             <label htmlFor="elevation" className={labelClass}>
-              Elevation (m)
+              Elevation ({preferences.units.elevation})
             </label>
             <input
               id="elevation"
@@ -372,7 +483,14 @@ export default function LocationSelector({
               value={
                 draft?.field === "elevation"
                   ? draft.value
-                  : String(location.elevation)
+                  : String(
+                      Math.round(
+                        metresToElevation(
+                          location.elevation ?? 0,
+                          preferences.units.elevation,
+                        ),
+                      ),
+                    )
               }
               onChange={(event) =>
                 setDraft({ field: "elevation", value: event.target.value })
@@ -385,7 +503,7 @@ export default function LocationSelector({
               className={inputClass}
             />
             <p className="mt-1 text-xs text-observatory-muted">
-              Meters above sea level
+              Above sea level; stored in metres
             </p>
           </div>
         </div>
@@ -400,16 +518,16 @@ export default function LocationSelector({
 
       <div className="rounded-xl border border-observatory-line bg-observatory-900 p-4">
         <h4 className="text-sm font-semibold text-observatory-text">
-          Save this location
+          Save this site
         </h4>
 
         <p className="mt-1 text-sm text-observatory-muted">
-          Save the current coordinates so you can reuse this observing
-          site later.
+          Saves the current coordinates, horizon, and Bortle estimate as one
+          profile.
         </p>
 
         <form
-          className="mt-3 flex flex-col gap-2 sm:flex-row"
+          className="mt-3 space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
             saveCurrentLocation();
@@ -421,21 +539,29 @@ export default function LocationSelector({
             onChange={(event) => setLocationName(event.target.value)}
             placeholder="e.g. Home, Backyard, Dark-Sky Site"
             maxLength={60}
-            aria-label="Observing location name"
-            className="min-w-0 flex-1 rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-sm text-observatory-text outline-none focus:border-observatory-gold/50"
+            aria-label="Observing site name"
+            className="min-w-0 w-full rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-sm text-observatory-text outline-none focus:border-observatory-gold/50"
           />
-
+          <textarea
+            value={locationNotes}
+            onChange={(event) => setLocationNotes(event.target.value)}
+            placeholder="Optional notes: access, power, typical conditions"
+            maxLength={500}
+            rows={2}
+            aria-label="Observing site notes"
+            className="min-w-0 w-full rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-sm text-observatory-text outline-none focus:border-observatory-gold/50"
+          />
           <button
             type="submit"
             className="rounded-lg border border-observatory-line px-4 py-2 text-sm font-medium text-observatory-text transition hover:border-observatory-gold/50 hover:bg-observatory-800"
           >
-            Save location
+            Save site
           </button>
         </form>
 
-        {(saveError || storageError) && (
+        {saveError && (
           <p role="alert" className="mt-3 text-sm text-red-400">
-            {saveError || storageError}
+            {saveError}
           </p>
         )}
       </div>

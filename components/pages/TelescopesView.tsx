@@ -11,6 +11,7 @@ import {
   getTrueFieldOfViewDegrees,
 } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
+import { formatAperture } from "@/lib/units";
 import type { Telescope } from "@/types/astronomy";
 
 function formatNumber(value: number): string {
@@ -22,6 +23,7 @@ export default function TelescopesView() {
     telescopeId,
     setTelescopeId,
     eyepieceId,
+    preferences,
   } = useObservatory();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState(
@@ -71,7 +73,7 @@ export default function TelescopesView() {
         <div className="rounded-lg bg-observatory-800 p-4">
           <p className="text-sm text-observatory-muted">Aperture</p>
           <p className="mt-1 text-xl font-semibold">
-            {telescope.apertureMm} mm
+            {formatAperture(telescope.apertureMm, preferences.units.aperture)}
           </p>
         </div>
 
@@ -149,7 +151,11 @@ export default function TelescopesView() {
                 </p>
 
                 <p className="mt-4 text-sm text-observatory-muted">
-                  Aperture: {telescope.apertureMm} mm
+                  Aperture:{" "}
+                  {formatAperture(
+                    telescope.apertureMm,
+                    preferences.units.aperture,
+                  )}
                 </p>
                 <p className="mt-1 text-sm text-observatory-muted">
                   Focal length: {telescope.focalLengthMm} mm
@@ -281,8 +287,14 @@ export default function TelescopesView() {
                   ],
                   [
                     "Aperture",
-                    `${selected.apertureMm} mm`,
-                    `${comparison.apertureMm} mm`,
+                    formatAperture(
+                      selected.apertureMm,
+                      preferences.units.aperture,
+                    ),
+                    formatAperture(
+                      comparison.apertureMm,
+                      preferences.units.aperture,
+                    ),
                   ],
                   [
                     "Focal length",
