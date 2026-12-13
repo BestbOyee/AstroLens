@@ -11,7 +11,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import Link from "next/link";
 
 import { astronomicalObjects } from "@/data/objects";
-import { CONSTELLATIONS } from "@/data/stars";
+import { CONSTELLATIONS } from "@/lib/constellationLines";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { buildConstellationLabels } from "@/lib/constellationLabels";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
@@ -24,12 +24,21 @@ import {
   shortestAzimuthDelta,
 } from "@/lib/skyCoordinates";
 import { focusViewOnTarget } from "@/lib/skyObjectSearch";
+import { filterStarsByMagnitude } from "@/lib/starLabels";
+import {
+  buildConstellationTargets,
+  starTargetId,
+} from "@/lib/skyCatalogTargets";
 import type {
   SkyConstellationSegment,
   SkyStar,
   SkyTarget,
 } from "@/lib/skyScene";
 import { getNextPlanetaryEvent } from "@/lib/planetaryObservation";
+import {
+  describeAngularSize,
+  getMeanSurfaceBrightness,
+} from "@/lib/targetMetadata";
 
 import SkyObjectFinder from "@/components/sky/SkyObjectFinder";
 import SkyScene3D, {
@@ -40,6 +49,10 @@ import { useSkyMotion, type SkyMotion } from "@/hooks/useSkyMotion";
 const MIN_FOV = 35;
 const MAX_FOV = 95;
 const DEFAULT_FOV = 75;
+/** Rendering limit, not a catalog limit: fainter stars stay searchable. */
+const DEFAULT_LIMITING_MAGNITUDE = 6;
+const MIN_LIMITING_MAGNITUDE = 3;
+const MAX_LIMITING_MAGNITUDE = 6.5;
 const LOOK_SENSITIVITY = 0.16;
 
 /** Centring pans this long in degrees per millisecond, within these bounds. */
@@ -76,6 +89,26 @@ function motionNote(motion: SkyMotion): string {
 function clampFov(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_FOV;
   return Math.max(MIN_FOV, Math.min(MAX_FOV, value));
+}
+
+/** Light-years, with parsecs for nearby stars where they are conventional. */
+function formatDistance(distancePc: number): string {
+  const lightYears = distancePc * 3.26156;
+
+  return lightYears < 100
+    ? `${lightYears.toFixed(1)} ly`
+    : `${Math.round(lightYears)} ly`;
+}
+
+function formatRightAscension(hours: number): string {
+  const totalSeconds = Math.round(hours * 3600);
+  const h = Math.floor(totalSeconds / 3600) % 24;
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+
+  return `${h}h ${m.toString().padStart(2, "0")}m ${s
+    .toString()
+    .padStart(2, "0")}s`;
 }
 
 function pointerDistance(
@@ -224,6 +257,9 @@ export default function SkyView3D({
   );
 
   const [fov, setFov] = useState(DEFAULT_FOV);
+  const [limitingMagnitude, setLimitingMagnitude] = useState(
+    DEFAULT_LIMITING_MAGNITUDE,
+  );
   const [showGrid, setShowGrid] = useState(false);
   const [showHorizon, setShowHorizon] = useState(true);
   const [showGround, setShowGround] = useState(true);
@@ -243,9 +279,15 @@ export default function SkyView3D({
     fovRef.current = fov;
   }, [fov]);
 
+  /** Constellation results centre a pattern; they never draw a marker. */
+  const constellationTargets = useMemo(
+    () => buildConstellationTargets({ constellations: CONSTELLATIONS, stars, horizon }),
+    [stars, horizon],
+  );
+
   const selectableTargets = useMemo(
-    () => [...targets, ...starTargets],
-    [targets, starTargets],
+    () => [...targets, ...starTargets, ...constellationTargets],
+    [targets, starTargets, constellationTargets],
   );
 
   const focusedView = useMemo(() => {
@@ -279,6 +321,21 @@ export default function SkyView3D({
 
   const blockedCount = targets.filter((target) => target.blocked).length;
 
+  /**
+   * Only the render limit changes: the catalog and search keep every star. A
+   * selected star is always drawn, even when it is fainter than the limit, so
+   * a search result cannot point at an invisible sky.
+   */
+  const renderStars = useMemo(
+    () =>
+      filterStarsByMagnitude(
+        stars,
+        limitingMagnitude,
+        (star) => starTargetId(star.name) === selectedTargetId,
+      ),
+    [stars, limitingMagnitude, selectedTargetId],
+  );
+
   const selectedTarget = selectedTargetId
     ? selectableTargets.find((target) => target.id === selectedTargetId)
     : undefined;
@@ -287,6 +344,9 @@ export default function SkyView3D({
     : undefined;
   const selectedMagnitude =
     selectedTarget?.magnitude ?? selectedObject?.magnitude;
+  const selectedSurfaceBrightness = selectedObject
+    ? getMeanSurfaceBrightness(selectedObject)
+    : null;
 
   const selectedPlanetId =
     selectedTarget?.phaseFraction !== undefined ? selectedTarget.id : null;
@@ -296,7 +356,11 @@ export default function SkyView3D({
       buildConstellationLabels(
         CONSTELLATIONS,
         stars.filter((star) => star.altitude > 0),
-      ),
+      )
+        // With all 88 IAU patterns, only the best-populated visible ones get a
+        // name; the rest would cover the sky in text.
+        .sort((left, right) => right.visibleStars - left.visibleStars)
+        .slice(0, 12),
     [stars],
   );
 
@@ -620,7 +684,7 @@ export default function SkyView3D({
     viewAnimationRef.current = requestAnimationFrame(step);
   };
 
-  /** Points the dome at an object or named star and opens its details card. */
+  /** Points the dome at an object, star, or constellation result. */
   const focusTarget = (id: string) => {
     const target = selectableTargets.find((entry) => entry.id === id);
     if (!target) return;
@@ -657,7 +721,7 @@ export default function SkyView3D({
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Interactive 3D planetarium of the complete celestial sphere, with catalog stars, constellation lines, catalog objects above and below the horizon (dimmed below it, with an optional ground veil), and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or named star to show its details over the dome. Named catalog stars can also be found below the dome. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, an object finder, and camera controls are below the dome; the time preview is below them and applies to the whole sky."
+        aria-label="Interactive 3D planetarium of the complete celestial sphere, with a magnitude-limited star field, IAU constellation lines, catalog objects above and below the horizon (dimmed below it, with an optional ground veil), and a measured horizon silhouette. Objects clear of your measured horizon are marked in green; blocked objects are marked in muted red. Marker symbols distinguish object types. Tap a catalog object or star to show its details over the dome. Every catalog star can also be found below the dome by name, Bayer or Flamsteed designation, HIP number, or constellation. Drag to look around, or pinch or scroll to zoom; arrow keys look and C recentres a selected target. Motion view instead aims the dome with the phone's compass and tilt. Layer toggles, a star magnitude limit, an object finder, and camera controls are below the dome; the time preview is below them and applies to the whole sky."
         className="relative h-[min(64dvh,44rem)] min-h-80 w-full touch-none select-none overflow-hidden rounded-xl border border-observatory-line/80 bg-observatory-950 text-observatory-text max-[359px]:h-80 sm:h-[min(70dvh,44rem)]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -692,7 +756,7 @@ export default function SkyView3D({
             pitch={view.pitch}
             fov={fov}
             motion={motionCamera}
-            stars={stars}
+            stars={renderStars}
             constellationSegments={constellationSegments}
             targets={targets}
             horizonSilhouette={horizonSilhouette}
@@ -704,6 +768,9 @@ export default function SkyView3D({
             showStarNames={showStarNames}
             showConstellationNames={showConstellationNames}
             selectedTargetId={selectedTargetId}
+            selectedStarName={
+              selectedTarget?.type === "star" ? selectedTarget.name : null
+            }
             onSelectTarget={selectTarget}
             onSelectStar={selectStar}
           />
@@ -728,6 +795,11 @@ export default function SkyView3D({
                 <h2 className="mt-0.5 truncate text-base font-semibold">
                   {selectedTarget.name}
                 </h2>
+                {selectedTarget.subtitle && (
+                  <p className="mt-0.5 truncate text-[11px] text-observatory-muted">
+                    {selectedTarget.subtitle}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -765,6 +837,81 @@ export default function SkyView3D({
                 </dd>
               </div>
             </dl>
+
+            {selectedTarget.star && (
+              <details className="mt-2 rounded-md border border-observatory-line/60 px-2 py-1">
+                <summary className="flex min-h-9 cursor-pointer list-none items-center text-[11px] font-medium text-observatory-muted [&::-webkit-details-marker]:hidden">
+                  Catalog data
+                </summary>
+                <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1.5 pb-1 text-[11px]">
+                  {selectedTarget.star.bayer && (
+                    <div>
+                      <dt className="text-observatory-muted">Bayer</dt>
+                      <dd className="font-medium">{selectedTarget.star.bayer}</dd>
+                    </div>
+                  )}
+                  {selectedTarget.star.flamsteed && (
+                    <div>
+                      <dt className="text-observatory-muted">Flamsteed</dt>
+                      <dd className="font-medium">
+                        {selectedTarget.star.flamsteed}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedTarget.star.constellationName && (
+                    <div>
+                      <dt className="text-observatory-muted">Constellation</dt>
+                      <dd className="font-medium">
+                        {selectedTarget.star.constellationName}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedTarget.star.hip && (
+                    <div>
+                      <dt className="text-observatory-muted">HIP</dt>
+                      <dd className="font-medium tabular-nums">
+                        {selectedTarget.star.hip}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedTarget.star.spectralType && (
+                    <div>
+                      <dt className="text-observatory-muted">Spectral</dt>
+                      <dd className="font-medium">
+                        {selectedTarget.star.spectralType}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedTarget.star.distancePc !== undefined && (
+                    <div>
+                      <dt className="text-observatory-muted">Distance</dt>
+                      <dd className="font-medium tabular-nums">
+                        {formatDistance(selectedTarget.star.distancePc)}
+                      </dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt className="text-observatory-muted">RA (J2000)</dt>
+                    <dd className="font-medium tabular-nums">
+                      {formatRightAscension(
+                        selectedTarget.star.rightAscension,
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-observatory-muted">Dec (J2000)</dt>
+                    <dd className="font-medium tabular-nums">
+                      {selectedTarget.star.declination.toFixed(2)}°
+                    </dd>
+                  </div>
+                </dl>
+                <p className="pb-1 text-[10px] leading-4 text-observatory-muted">
+                  Catalog values from the merged IAU-name and HYG catalogs;
+                  the dome applies proper motion and precession to the
+                  displayed position.
+                </p>
+              </details>
+            )}
 
             {pathDescription && (
               <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
@@ -807,6 +954,44 @@ export default function SkyView3D({
               <p className="mt-2 line-clamp-2 text-xs leading-5 text-observatory-muted max-[359px]:hidden">
                 {selectedObject.description}
               </p>
+            )}
+
+            {selectedTarget.type === "star" &&
+              selectedTarget.magnitude !== undefined &&
+              selectedTarget.magnitude > limitingMagnitude && (
+                <p className="mt-2 text-[10px] leading-4 text-observatory-muted">
+                  Fainter than your V ≤ {limitingMagnitude.toFixed(1)} star
+                  limit; it is drawn because it is selected.
+                </p>
+              )}
+
+            {selectedObject && selectedObject.rightAscension !== undefined && (
+              <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-observatory-line/60 pt-2 text-[11px]">
+                {selectedObject.constellation && (
+                  <div>
+                    <dt className="text-observatory-muted">Constellation</dt>
+                    <dd className="mt-0.5 font-medium">
+                      {selectedObject.constellation}
+                    </dd>
+                  </div>
+                )}
+                {selectedObject.angularWidthArcminutes !== undefined && (
+                  <div>
+                    <dt className="text-observatory-muted">Angular size</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {describeAngularSize(selectedObject) ?? "—"}
+                    </dd>
+                  </div>
+                )}
+                {selectedSurfaceBrightness !== null && (
+                  <div>
+                    <dt className="text-observatory-muted">Mean SB</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {selectedSurfaceBrightness.toFixed(1)} mag/arcsec²
+                    </dd>
+                  </div>
+                )}
+              </dl>
             )}
 
             {selectedTarget.score !== undefined && (
@@ -968,6 +1153,26 @@ export default function SkyView3D({
             Const.
           </button>
           </div>
+          <label className="flex min-h-11 items-center gap-2 pb-2 text-[11px] text-observatory-muted">
+            <span className="font-semibold uppercase tracking-[0.16em]">
+              Star limit
+            </span>
+            <input
+              type="range"
+              min={MIN_LIMITING_MAGNITUDE}
+              max={MAX_LIMITING_MAGNITUDE}
+              step={0.5}
+              value={limitingMagnitude}
+              onChange={(event) =>
+                setLimitingMagnitude(Number(event.target.value))
+              }
+              aria-label="Limiting magnitude for rendered stars"
+              className="h-11 w-28 accent-[#d8b56f]"
+            />
+            <span className="tabular-nums text-observatory-text">
+              V ≤ {limitingMagnitude.toFixed(1)}
+            </span>
+          </label>
         </details>
 
         <div className="flex flex-wrap gap-2">
@@ -1049,8 +1254,9 @@ export default function SkyView3D({
           </p>
           <p className="tabular-nums">
             {location.latitude.toFixed(2)}°,{" "}
-            {location.longitude.toFixed(2)}° · {stars.length} stars ·{" "}
-            {constellationSegments.length} segments · {targets.length} objects
+            {location.longitude.toFixed(2)}° · {renderStars.length} of{" "}
+            {stars.length} stars drawn · {constellationSegments.length}{" "}
+            segments · {targets.length} objects
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -1069,7 +1275,7 @@ export default function SkyView3D({
               Selected target&apos;s next {targetPath.hours} h
             </span>
           )}
-          <span>Marker shape identifies object type; tap a marker or named star for details</span>
+          <span>Marker shape identifies object type; tap a marker or star for details</span>
         </div>
 
         {horizon.points.length === 0 ? (

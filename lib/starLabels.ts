@@ -1,7 +1,7 @@
 /**
  * Star-name label selection for the 3D dome.
  *
- * The catalog now spans V <= 3.37, so naming every star would crowd the wide
+ * The merged catalog spans V <= 6.5, so naming every star would crowd the wide
  * view. The widest field labels only the brightest naked-eye stars; zooming
  * in reveals fainter ones, because fewer of them share the screen. Only stars
  * above the horizon in the shared scene reach the renderer.
@@ -37,4 +37,20 @@ export function selectLabeledStars<T extends CatalogStar>(
   magnitudeLimit: number = LABELED_STAR_MAGNITUDE_LIMIT,
 ): T[] {
   return stars.filter((star) => star.magnitude <= magnitudeLimit);
+}
+
+/**
+ * The render limit is a display choice, not a catalog edit. `keep` exists so a
+ * selected star stays drawn even when it is fainter than the current limit.
+ */
+export function filterStarsByMagnitude<T extends CatalogStar>(
+  stars: readonly T[],
+  magnitudeLimit: number,
+  keep?: (star: T) => boolean,
+): T[] {
+  if (!Number.isFinite(magnitudeLimit)) return [...stars];
+
+  return stars.filter(
+    (star) => star.magnitude <= magnitudeLimit || keep?.(star) === true,
+  );
 }

@@ -5,9 +5,14 @@ import { getCatalogPositions } from "@/lib/catalogPositions";
 import { getMoonConditions } from "@/lib/observingConditions";
 import {
   buildCatalogTargets,
+  buildConstellationTargets,
   buildStarTargets,
+  constellationTargetId,
   starTargetId,
 } from "@/lib/skyCatalogTargets";
+import { CONSTELLATIONS } from "@/lib/constellationLines";
+import { buildSkyScene } from "@/lib/skyScene";
+import { searchSkyTargets } from "@/lib/skyObjectSearch";
 import type { SkyStar } from "@/lib/skyScene";
 import type { ObserverLocation } from "@/types/astronomy";
 
@@ -62,6 +67,22 @@ describe("buildCatalogTargets", () => {
       expected.map((object) => object.id).sort(),
     );
     expect(targets.some((target) => target.altitude < 0)).toBe(true);
+  });
+
+  it("carries catalogue identifiers for search and details", () => {
+    const targets = buildCatalogTargets({
+      objects: astronomicalObjects,
+      location,
+      date: winterNight,
+      horizon: { points: [] },
+    });
+    const byId = new Map(targets.map((target) => [target.id, target]));
+
+    expect(byId.get("andromeda")!.searchText).toContain("m31");
+    expect(byId.get("m63")!.subtitle).toContain("M63");
+    expect(byId.get("m63")!.searchText).toContain("ngc 5055");
+    expect(byId.get("m63")!.searchText).toContain("sunflower galaxy");
+    expect(byId.get("m63")!.searchText).toContain("canes venatici");
   });
 
   it("keeps objects below the horizon and marks them blocked", () => {
@@ -234,5 +255,54 @@ describe("buildStarTargets", () => {
       "Vega",
       "Kaus Australis",
     ]);
+  });
+});
+
+describe("buildConstellationTargets", () => {
+  const scene = buildSkyScene({ location, date: winterNight });
+
+  it("offers a pattern only when at least two members are above the horizon", () => {
+    const targets = buildConstellationTargets({
+      constellations: CONSTELLATIONS,
+      stars: scene.stars,
+      horizon: { points: [] },
+    });
+
+    expect(targets.length).toBeGreaterThan(10);
+    expect(targets.length).toBeLessThanOrEqual(88);
+
+    for (const target of targets) {
+      expect(target.type).toBe("constellation");
+      expect(target.id).toBe(constellationTargetId(target.name));
+      expect(target.altitude).toBeGreaterThan(0);
+      expect(target.azimuth).toBeGreaterThanOrEqual(0);
+      expect(target.azimuth).toBeLessThan(360);
+      expect(target.subtitle).toMatch(/visible stars$/);
+    }
+  });
+
+  it("ranks a constellation name ahead of its individual stars", () => {
+    const constellationTargets = buildConstellationTargets({
+      constellations: CONSTELLATIONS,
+      stars: scene.stars,
+      horizon: { points: [] },
+    });
+    const starTargets = buildStarTargets({
+      stars: scene.stars,
+      horizon: { points: [] },
+    });
+    const orion = constellationTargets.find(
+      (target) => target.name === "Orion",
+    );
+
+    expect(orion).toBeDefined();
+
+    const results = searchSkyTargets(
+      [...constellationTargets, ...starTargets],
+      "Orion",
+      5,
+    );
+
+    expect(results[0]?.id).toBe(constellationTargetId("Orion"));
   });
 });

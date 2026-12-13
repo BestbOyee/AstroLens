@@ -67,7 +67,7 @@ it("calculates positions for both planets and deep-sky objects", () => {
     fixedDate
   );
 
-  expect(results.length).toBe(22);
+  expect(results.length).toBe(astronomicalObjects.length);
 
   expect(
     results.some((object) => object.id === "mars")
@@ -109,7 +109,9 @@ it("keeps deep-sky coordinates and published sizes inside their ranges", () => {
     (object) => object.rightAscension !== undefined
   );
 
-  expect(deepSky.length).toBe(13);
+  // Every catalog object except the nine solar-system bodies has J2000
+  // coordinates; Jupiter through Neptune plus the Sun and Moon carry `body`.
+  expect(deepSky.length).toBe(astronomicalObjects.length - 9);
 
   for (const object of deepSky) {
     expect(object.rightAscension).toBeGreaterThanOrEqual(0);
@@ -117,7 +119,11 @@ it("keeps deep-sky coordinates and published sizes inside their ranges", () => {
     expect(object.declination).toBeGreaterThanOrEqual(-90);
     expect(object.declination).toBeLessThanOrEqual(90);
     expect(object.angularWidthArcminutes).toBeGreaterThan(0);
-    expect(object.angularHeightArcminutes).toBeGreaterThan(0);
+    // OpenNGC leaves the minor axis blank for many galaxies and nebulae, so
+    // only a present value is range-checked.
+    if (object.angularHeightArcminutes !== undefined) {
+      expect(object.angularHeightArcminutes).toBeGreaterThan(0);
+    }
     expect(object.angularSizeSource).toBeTruthy();
   }
 });

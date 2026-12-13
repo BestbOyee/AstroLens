@@ -2,10 +2,10 @@
  * Name search and camera focus helpers for the 3D dome.
  *
  * The dome's catalog markers are pointer-only, so this module backs a
- * keyboard-reachable finder: it filters the catalog objects and named stars
- * already visible above the observer's mathematical horizon and gives the
- * view angles needed to centre one. It does not calculate positions or add
- * objects; callers pass `SkyTarget` entries derived from the shared scene.
+ * keyboard-reachable finder: it filters the catalog objects, stars, and
+ * constellation results in the shared scene and gives the view angles needed
+ * to centre one. It does not calculate positions or add objects; callers pass
+ * `SkyTarget` entries derived from the shared scene.
  */
 
 import {
@@ -14,20 +14,15 @@ import {
   type HorizontalPosition,
 } from "@/lib/skyCoordinates";
 import type { SkyTarget } from "@/lib/skyScene";
+import { normalizeCatalogSearchText } from "@/lib/starCatalog";
 
 export interface SkyViewAngles {
   yaw: number;
   pitch: number;
 }
 
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
+/** Shared with the catalog so precomputed keys and typed queries agree. */
+const normalizeSearchText = normalizeCatalogSearchText;
 
 /**
  * Lower is better: exact, whole-name prefix, word-start, then any substring.
@@ -43,8 +38,11 @@ function rankName(name: string, query: string): number {
 }
 
 /**
- * Filters targets by name, case- and accent-insensitively. Results are ordered
- * by match quality, then alphabetically so the list is stable between renders.
+ * Filters targets by name, case- and accent-insensitively. Star targets carry
+ * precomputed keys for every alias (proper name, Bayer, Flamsteed, HIP,
+ * constellation), so typing "Alpha Lyrae", "HIP 91262", or "Lyra" resolves to
+ * the same record. Results are ordered by match quality, then brightness, then
+ * alphabetically so the list is stable between renders.
  */
 export function searchSkyTargets(
   targets: readonly SkyTarget[],
@@ -61,19 +59,44 @@ export function searchSkyTargets(
 
   if (safeLimit === 0) return [];
 
-  const ranked: { target: SkyTarget; rank: number; name: string }[] = [];
+  const ranked: {
+    target: SkyTarget;
+    rank: number;
+    name: string;
+    magnitude: number;
+  }[] = [];
 
   for (const target of targets) {
-    const name = normalizeSearchText(target.name);
+    const name = target.searchName ?? normalizeSearchText(target.name);
     const rank = rankName(name, normalizedQuery);
 
-    if (rank !== -1) ranked.push({ target, rank, name });
+    if (rank !== -1) {
+      ranked.push({
+        target,
+        rank,
+        name,
+        magnitude: target.magnitude ?? Number.POSITIVE_INFINITY,
+      });
+      continue;
+    }
+
+    // An alias match (designation, HIP number, constellation) ranks below a
+    // direct name match and uses the target's own name for tie-breaking.
+    if (target.searchText?.includes(normalizedQuery)) {
+      ranked.push({
+        target,
+        rank: 4,
+        name,
+        magnitude: target.magnitude ?? Number.POSITIVE_INFINITY,
+      });
+    }
   }
 
   return ranked
     .sort(
       (left, right) =>
         left.rank - right.rank ||
+        left.magnitude - right.magnitude ||
         left.name.localeCompare(right.name) ||
         left.target.id.localeCompare(right.target.id),
     )

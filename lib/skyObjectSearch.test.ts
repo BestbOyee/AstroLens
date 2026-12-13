@@ -77,6 +77,65 @@ describe("searchSkyTargets", () => {
   it("keeps blocked targets searchable so the finder can explain them", () => {
     expect(searchSkyTargets(TARGETS, "moon")[0]?.blocked).toBe(true);
   });
+
+  it("resolves designations and alternative names through precomputed keys", () => {
+    const vega = target("star:vega", "Vega", {
+      type: "star",
+      magnitude: 0.03,
+      searchName: "vega",
+      searchText: "vega hip 91262 alpha lyrae alp lyr 3 lyrae lyra",
+    });
+    const altair = target("star:altair", "Altair", {
+      type: "star",
+      magnitude: 0.76,
+      searchName: "altair",
+      searchText: "altair hip 97649 alpha aquilae aquila",
+    });
+    const targets = [vega, altair];
+
+    expect(searchSkyTargets(targets, "Alpha Lyrae")[0]?.id).toBe("star:vega");
+    expect(searchSkyTargets(targets, "HIP 91262")[0]?.id).toBe("star:vega");
+    expect(searchSkyTargets(targets, "lyra")[0]?.id).toBe("star:vega");
+    expect(searchSkyTargets(targets, "aquila")[0]?.id).toBe("star:altair");
+  });
+
+  it("ranks a name match ahead of an alias match", () => {
+    const aliasOnly = target("star:designated", "HIP 12345", {
+      type: "star",
+      magnitude: 1,
+      searchName: "hip 12345",
+      searchText: "hip 12345 vega sector",
+    });
+    const named = target("star:vega", "Vega", {
+      type: "star",
+      magnitude: 0.03,
+      searchName: "vega",
+      searchText: "vega hip 91262",
+    });
+
+    expect(searchSkyTargets([aliasOnly, named], "vega")[0]?.id).toBe(
+      "star:vega",
+    );
+  });
+
+  it("prefers the brighter star when alias matches tie", () => {
+    const faint = target("star:faint", "HIP 1", {
+      type: "star",
+      magnitude: 5.2,
+      searchName: "hip 1",
+      searchText: "hip 1 lyra",
+    });
+    const bright = target("star:bright", "HIP 2", {
+      type: "star",
+      magnitude: 1.2,
+      searchName: "hip 2",
+      searchText: "hip 2 lyra",
+    });
+
+    expect(searchSkyTargets([faint, bright], "lyra")[0]?.id).toBe(
+      "star:bright",
+    );
+  });
 });
 
 describe("focusViewOnTarget", () => {

@@ -1,3 +1,4 @@
+import { IMPORTED_DEEP_SKY_OBJECTS } from "@/data/deepSkyObjects";
 import type { AstronomicalObject } from "@/types/astronomy";
 
 /**
@@ -9,7 +10,50 @@ import type { AstronomicalObject } from "@/types/astronomy";
  * size came from. Solar-system objects are positioned by astronomy-engine at
  * request time, so only a representative magnitude is stored.
  */
-export const astronomicalObjects: AstronomicalObject[] = [
+/**
+ * Catalogue designations for the curated showpieces. These are published
+ * identifiers (Messier/NGC) plus the IAU constellation, kept here so search
+ * resolves "M31" and "NGC 224" to the existing Andromeda entry instead of a
+ * duplicate record.
+ */
+const CURATED_CATALOG_METADATA: Record<
+  string,
+  { catalogIds: string[]; constellation: string }
+> = {
+  andromeda: { catalogIds: ["M31", "NGC 224"], constellation: "Andromeda" },
+  "triangulum-galaxy": {
+    catalogIds: ["M33", "NGC 598"],
+    constellation: "Triangulum",
+  },
+  "whirlpool-galaxy": {
+    catalogIds: ["M51", "NGC 5194"],
+    constellation: "Canes Venatici",
+  },
+  "orion-nebula": { catalogIds: ["M42", "NGC 1976"], constellation: "Orion" },
+  "crab-nebula": { catalogIds: ["M1", "NGC 1952"], constellation: "Taurus" },
+  "lagoon-nebula": {
+    catalogIds: ["M8", "NGC 6523"],
+    constellation: "Sagittarius",
+  },
+  "dumbbell-nebula": {
+    catalogIds: ["M27", "NGC 6853"],
+    constellation: "Vulpecula",
+  },
+  "ring-nebula": { catalogIds: ["M57", "NGC 6720"], constellation: "Lyra" },
+  pleiades: { catalogIds: ["M45"], constellation: "Taurus" },
+  "beehive-cluster": {
+    catalogIds: ["M44", "NGC 2632"],
+    constellation: "Cancer",
+  },
+  "hercules-cluster": {
+    catalogIds: ["M13", "NGC 6205"],
+    constellation: "Hercules",
+  },
+  "omega-centauri": { catalogIds: ["NGC 5139"], constellation: "Centaurus" },
+  "47-tucanae": { catalogIds: ["NGC 104"], constellation: "Tucana" },
+};
+
+const CURATED_OBJECTS: AstronomicalObject[] = [
   {
     id: "sun",
     name: "Sun",
@@ -299,4 +343,17 @@ export const astronomicalObjects: AstronomicalObject[] = [
     angularHeightArcminutes: 43.8,
     angularSizeSource: "NGC 104 (Wikipedia infobox)",
   },
+];
+
+/**
+ * The full observing catalog: curated solar-system and showpiece targets plus
+ * the generated Messier catalog. Generated ids never collide with curated ones
+ * (the generator excludes by position), so every id stays stable.
+ */
+export const astronomicalObjects: AstronomicalObject[] = [
+  ...CURATED_OBJECTS.map((object) => ({
+    ...object,
+    ...CURATED_CATALOG_METADATA[object.id],
+  })),
+  ...IMPORTED_DEEP_SKY_OBJECTS,
 ];

@@ -1,5 +1,6 @@
 
 import * as Astronomy from "astronomy-engine";
+import { getStarPosition } from "@/lib/starField";
 import type {
   ObserverLocation,
   SkyPosition,
@@ -54,10 +55,12 @@ export function getBodyPosition(
 }
 
 /**
- * Convert fixed equatorial coordinates into local horizontal
- * coordinates for an observer and date.
+ * Convert J2000 equatorial coordinates into local horizontal coordinates for
+ * an observer and date.
  *
- * Right ascension is in hours; declination is in degrees.
+ * Right ascension is in hours; declination is in degrees. The shared rotation
+ * precesses the catalog position to the observation date; a fixed star's own
+ * proper motion is applied by `getStarFieldPositions` when the catalog has it.
  */
 export function getDeepSkyPosition(
   rightAscension: number,
@@ -81,23 +84,10 @@ export function getDeepSkyPosition(
     throw new Error("Declination must be between -90° and +90°.");
   }
 
-  const observer = new Astronomy.Observer(
-    location.latitude,
-    location.longitude,
-    location.elevation ?? 0
-  );
-
-  const horizontal = Astronomy.Horizon(
+  return getStarPosition(
+    { rightAscension, declination },
+    location,
     date,
-    observer,
-    rightAscension,
-    declination,
-    "normal"
   );
-
-  return {
-    altitude: horizontal.altitude,
-    azimuth: ((horizontal.azimuth % 360) + 360) % 360,
-  };
 }
 

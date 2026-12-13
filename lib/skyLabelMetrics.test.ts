@@ -69,12 +69,13 @@ describe("dome screen metrics", () => {
 
   it("sizes stars by magnitude with a clamped range", () => {
     expect(starSizePx(-1.45)).toBeGreaterThan(6.5);
-    expect(starSizePx(3.37)).toBeLessThan(2);
+    expect(starSizePx(3.37)).toBeLessThan(3.2);
+    expect(starSizePx(6.5)).toBe(STAR_SIZE_MIN_PX);
     expect(starSizePx(-9)).toBe(STAR_SIZE_MAX_PX);
     expect(starSizePx(9)).toBe(STAR_SIZE_MIN_PX);
     expect(starSizePx(Number.NaN)).toBe(STAR_SIZE_MIN_PX);
 
-    const magnitudes = [3.3, 2.5, 2, 1, 0, -1.45];
+    const magnitudes = [6.5, 5, 3.3, 2.5, 2, 1, 0, -1.45];
     for (let index = 1; index < magnitudes.length; index++) {
       expect(starSizePx(magnitudes[index])).toBeGreaterThan(
         starSizePx(magnitudes[index - 1]),
@@ -82,16 +83,17 @@ describe("dome screen metrics", () => {
     }
 
     // Sirius must read clearly brighter than a V 3.37 star, not 10% larger.
-    expect(starSizePx(-1.45) / starSizePx(3.37)).toBeGreaterThan(3.5);
+    expect(starSizePx(-1.45) / starSizePx(3.37)).toBeGreaterThan(2.2);
   });
 
   it("fades stars with magnitude without reaching zero", () => {
     expect(starBrightness(-1.45)).toBeGreaterThan(0.95);
-    expect(starBrightness(3.37)).toBeLessThan(0.42);
+    expect(starBrightness(3.37)).toBeLessThan(0.65);
+    expect(starBrightness(6.5)).toBeCloseTo(0.38, 2);
     expect(starBrightness(9)).toBeGreaterThan(0.3);
     expect(starBrightness(-9)).toBeLessThanOrEqual(1);
 
-    const magnitudes = [3.3, 2, 1, 0, -1.45];
+    const magnitudes = [6.5, 5, 3.3, 2, 1, 0, -1.45];
     for (let index = 1; index < magnitudes.length; index++) {
       expect(starBrightness(magnitudes[index])).toBeGreaterThan(
         starBrightness(magnitudes[index - 1]),

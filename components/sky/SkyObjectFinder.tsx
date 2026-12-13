@@ -55,7 +55,7 @@ export default function SkyObjectFinder({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Object or star name"
+          placeholder="Vega, Alpha Lyrae, HIP 91262, M31…"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -74,7 +74,8 @@ export default function SkyObjectFinder({
       </div>
 
       <p id="sky-object-search-hint" className="mt-1 text-[11px] text-observatory-muted">
-        Enter selects the first match; every result is a button you can tab to.
+        Name, Bayer or Flamsteed designation, HIP number, Messier/NGC/IC
+        identifier, or constellation. Enter selects the first match.
       </p>
 
       {trimmed.length > 0 && (
@@ -94,7 +95,10 @@ export default function SkyObjectFinder({
                     {target.name}
                   </span>
                   <span className="block text-[11px] text-observatory-muted">
-                    {target.type} · {target.altitude.toFixed(0)}° altitude ·{" "}
+                    {target.subtitle
+                      ? `${target.subtitle} · `
+                      : `${target.type} · `}
+                    {target.altitude.toFixed(0)}° altitude ·{" "}
                     {target.azimuth.toFixed(0)}° azimuth
                   </span>
                 </span>
@@ -115,7 +119,7 @@ export default function SkyObjectFinder({
 
       {trimmed.length > 0 && matches.length === 0 && (
         <p role="status" className="mt-2 text-xs text-observatory-muted">
-          No object or star above your horizon matches “{trimmed}”.
+          No catalog object or star matches “{trimmed}”.
         </p>
       )}
     </form>

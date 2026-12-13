@@ -1,5 +1,10 @@
 /**
- * Bright-star catalog shared by the 2D chart and the 3D dome.
+ * Curated bright-star overlay for the merged catalog (`lib/starCatalog.ts`).
+ *
+ * These IAU positions and proper names stay authoritative for named stars;
+ * HYG supplies the fainter stars and the designations/photometry of these
+ * entries. Constellation line patterns now live in `lib/constellationLines.ts`
+ * and resolve to this catalog by HIP.
  *
  * Right ascension is in hours and declination is in degrees (J2000). Visual
  * magnitudes are V-band. Names, positions, and magnitudes come from the IAU
@@ -12,15 +17,35 @@
  * (alpha Centauri B) is omitted because it lies 4 arcseconds from Rigil
  * Kentaurus and would render as a duplicate point.
  *
- * Constellation entries are ordered chains of star names; a chain is drawn as
- * consecutive segments, so repeat a star name to close a loop.
  */
 
 export interface CatalogStar {
+  /** Display name: proper name, else Bayer/Flamsteed designation, else HIP. */
   name: string;
-  rightAscension: number; // Hours, from 0 to 24
-  declination: number; // Degrees, from -90 to +90
-  magnitude: number;
+  rightAscension: number; // Hours, from 0 to 24, J2000
+  declination: number; // Degrees, from -90 to +90, J2000
+  magnitude: number; // Visual magnitude
+  /** Present only when the star has a proper name, so labels stay readable. */
+  properName?: string;
+  hip?: number;
+  /** Full Bayer designation, e.g. "Alpha Lyrae". */
+  bayer?: string;
+  /** Full Flamsteed designation, e.g. "3 Lyrae". */
+  flamsteed?: string;
+  /** IAU constellation abbreviation, e.g. "Lyr". */
+  constellation?: string;
+  constellationName?: string;
+  spectralType?: string;
+  colorIndex?: number;
+  distancePc?: number;
+  properMotionRaMasPerYear?: number;
+  properMotionDecMasPerYear?: number;
+  /** Alternative names resolve to this same record; never duplicate a star. */
+  aliases?: readonly string[];
+  /** Derived at catalog load: normalized display name for search ranking. */
+  searchName?: string;
+  /** Derived at catalog load: normalized names, designations, HIP, constellation. */
+  searchText?: string;
 }
 
 export interface Constellation {
@@ -172,40 +197,4 @@ export const CATALOG_STARS: readonly CatalogStar[] = [
   { name: "Megrez", rightAscension: 12.2571, declination: 57.032615, magnitude: 3.32 },
   { name: "Segin", rightAscension: 1.90659, declination: 63.670101, magnitude: 3.35 },
   { name: "Albireo", rightAscension: 19.512023, declination: 27.959692, magnitude: 3.37 },
-];
-
-export const CONSTELLATIONS: readonly Constellation[] = [
-  {
-    name: "Ursa Major",
-    stars: [
-      "Dubhe",
-      "Merak",
-      "Phecda",
-      "Megrez",
-      "Alioth",
-      "Mizar",
-      "Alkaid",
-    ],
-  },
-  {
-    name: "Cassiopeia",
-    stars: ["Caph", "Schedar", "Navi", "Ruchbah", "Segin"],
-  },
-  {
-    name: "Orion",
-    stars: [
-      "Betelgeuse",
-      "Bellatrix",
-      "Mintaka",
-      "Alnilam",
-      "Alnitak",
-      "Saiph",
-      "Rigel",
-      "Mintaka",
-    ],
-  },
-  {
-    name: "Summer Triangle",
-    stars: ["Vega", "Deneb", "Altair", "Vega"],
-  },
 ];

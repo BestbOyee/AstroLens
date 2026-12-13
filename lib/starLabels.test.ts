@@ -5,6 +5,7 @@ import {
   LABELED_STAR_MAGNITUDE_LIMIT,
   MID_ZOOM_STAR_MAGNITUDE_LIMIT,
   NARROW_ZOOM_STAR_MAGNITUDE_LIMIT,
+  filterStarsByMagnitude,
   labelMagnitudeLimitForFov,
   selectLabeledStars,
 } from "@/lib/starLabels";
@@ -71,5 +72,40 @@ describe("selectLabeledStars", () => {
         (entry) => entry.name,
       ),
     ).toEqual(["Vega", "Faint"]);
+  });
+});
+
+describe("filterStarsByMagnitude", () => {
+  const stars = [
+    star("Vega", 0.03),
+    star("Altair", 0.77),
+    star("Faint", 5.4),
+    star("Fainter", 6.4),
+  ];
+
+  it("keeps only stars at or brighter than the render limit", () => {
+    expect(
+      filterStarsByMagnitude(stars, 1).map((entry) => entry.name),
+    ).toEqual(["Vega", "Altair"]);
+  });
+
+  it("keeps a selected star even when it is fainter than the limit", () => {
+    expect(
+      filterStarsByMagnitude(stars, 1, (entry) => entry.name === "Fainter").map(
+        (entry) => entry.name,
+      ),
+    ).toEqual(["Vega", "Altair", "Fainter"]);
+  });
+
+  it("returns the whole catalog for a non-finite limit", () => {
+    expect(filterStarsByMagnitude(stars, Number.NaN)).toEqual(stars);
+  });
+
+  it("does not mutate the catalog", () => {
+    const copy = [...stars];
+
+    filterStarsByMagnitude(stars, 0);
+
+    expect(stars).toEqual(copy);
   });
 });

@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import { astronomicalObjects } from "@/data/objects";
-import { CATALOG_STARS } from "@/data/stars";
+import { STAR_CATALOG } from "@/lib/starCatalog";
+import { getStarPosition } from "@/lib/starField";
 import { getEyepiece, getTelescope } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
@@ -18,7 +19,6 @@ import {
   type ObservingRecommendation,
 } from "@/lib/recommendations";
 import { getPositionedCatalogObject } from "@/lib/catalogPositions";
-import { getDeepSkyPosition } from "@/lib/astronomy";
 import {
   buildCatalogTargets,
   buildStarTargets,
@@ -329,7 +329,7 @@ export default function SkyPage() {
   const selectedPath = useMemo(() => {
     if (!referenceTime || !targetParam || !targetIsVisible) return null;
 
-    const star = CATALOG_STARS.find(
+    const star = STAR_CATALOG.find(
       (entry) => starTargetId(entry.name) === targetParam,
     );
     const object = star
@@ -339,13 +339,7 @@ export default function SkyPage() {
     if (!star && !object) return null;
 
     const positionAt = star
-      ? (date: Date) =>
-          getDeepSkyPosition(
-            star.rightAscension,
-            star.declination,
-            location,
-            date,
-          )
+      ? (date: Date) => getStarPosition(star, location, date)
       : (date: Date) =>
           getPositionedCatalogObject(object!, location, date)?.position ?? {
             altitude: Number.NaN,
@@ -444,7 +438,7 @@ export default function SkyPage() {
           role="status"
           className="rounded-lg border border-observatory-line bg-observatory-900 px-3 py-2 text-xs text-observatory-muted"
         >
-          No catalog object or named star matches “{targetParam}”.
+          No catalog object or star matches “{targetParam}”.
         </p>
       )}
 

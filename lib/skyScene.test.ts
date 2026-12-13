@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { CATALOG_STARS, CONSTELLATIONS } from "@/data/stars";
-import { getDeepSkyPosition } from "@/lib/astronomy";
+import { CATALOG_STARS } from "@/data/stars";
+import {
+  CONSTELLATION_SEGMENT_COUNT,
+  CONSTELLATIONS,
+} from "@/lib/constellationLines";
+import { STAR_CATALOG } from "@/lib/starCatalog";
+import { getStarPosition } from "@/lib/starField";
 import { buildSkyScene } from "@/lib/skyScene";
 import type { ObserverLocation } from "@/types/astronomy";
 
@@ -29,14 +34,17 @@ describe("star catalog", () => {
     }
   });
 
-  it("only references stars that exist in the catalog", () => {
-    const names = new Set(CATALOG_STARS.map((star) => star.name));
+  it("resolves every constellation line to a catalog star", () => {
+    const names = new Set(STAR_CATALOG.map((star) => star.name));
+
+    expect(CONSTELLATIONS).toHaveLength(88);
+    expect(CONSTELLATION_SEGMENT_COUNT).toBeGreaterThan(500);
 
     for (const constellation of CONSTELLATIONS) {
       expect(constellation.stars.length).toBeGreaterThanOrEqual(2);
 
       for (const name of constellation.stars) {
-        expect(names.has(name)).toBe(true);
+        expect(names.has(name), name).toBe(true);
       }
     }
   });
@@ -46,17 +54,14 @@ describe("buildSkyScene", () => {
   it("uses the same refracted positions as the catalog position function", () => {
     const scene = buildSkyScene({ location, date: winterNight });
     const vega = scene.stars.find((star) => star.name === "Vega");
-    const catalogVega = CATALOG_STARS.find((star) => star.name === "Vega");
+    const catalogVega = STAR_CATALOG.find((star) => star.name === "Vega");
 
     expect(vega).toBeDefined();
     expect(catalogVega).toBeDefined();
 
-    const expected = getDeepSkyPosition(
-      catalogVega!.rightAscension,
-      catalogVega!.declination,
-      location,
-      winterNight,
-    );
+    // The scene uses the catalog record's proper motion, so the comparison
+    // must take the same astrometry.
+    const expected = getStarPosition(catalogVega!, location, winterNight);
 
     expect(vega!.altitude).toBeCloseTo(expected.altitude, 10);
     expect(vega!.azimuth).toBeCloseTo(expected.azimuth, 10);
@@ -75,7 +80,7 @@ describe("buildSkyScene", () => {
     const scene = buildSkyScene({ location, date: summerNight });
     const byName = new Map(scene.stars.map((star) => [star.name, star]));
 
-    expect(scene.stars).toHaveLength(CATALOG_STARS.length);
+    expect(scene.stars).toHaveLength(STAR_CATALOG.length);
     expect(byName.get("Vega")!.altitude).toBeGreaterThan(0);
     expect(byName.get("Rigel")!.altitude).toBeLessThan(0);
     expect(byName.get("Betelgeuse")!.altitude).toBeLessThan(0);

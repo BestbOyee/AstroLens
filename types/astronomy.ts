@@ -27,10 +27,20 @@ export interface AstronomicalObject {
   name: string;
   type: "star" | "planet" | "galaxy" | "nebula" | "cluster" | "moon";
   magnitude?: number;
+  /** Photometric band of `magnitude`; omitted only for solar-system objects. */
+  magnitudeBand?: "V" | "B";
   description?: string;
   body?: string;
   bestViewingAltitude?: number;
   lightPollutionSensitivity?: number;
+  /** IAU constellation name, when the object belongs to one. */
+  constellation?: string;
+  /** Established catalogue designations, e.g. ["M63", "NGC 5055"]. */
+  catalogIds?: string[];
+  /** Alternative names; they resolve to this same object. */
+  aliases?: string[];
+  /** Catalogue the record was imported from, for provenance display. */
+  dataSource?: string;
 
   // Fixed equatorial coordinates for deep-sky objects.
   rightAscension?: number; // Hours, from 0 to 24

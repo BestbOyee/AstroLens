@@ -16,6 +16,7 @@ import {
   labelMagnitudeLimitForFov,
   selectLabeledStars,
 } from "@/lib/starLabels";
+import { starColorFromColorIndex } from "@/lib/starColor";
 import { horizonToVector } from "@/lib/skyCoordinates";
 import {
   quaternionToView,
@@ -103,6 +104,8 @@ interface SkyScene3DProps extends CameraOrientationProps {
   showConstellationNames: boolean;
   showGround: boolean;
   selectedTargetId: string | null;
+  /** Selected catalog star, always labelled even below the label limit. */
+  selectedStarName?: string | null;
   onSelectTarget: (id: string) => void;
   onSelectStar: (name: string) => void;
 }
@@ -630,13 +633,12 @@ function StarField({
         star.azimuth,
         STAR_RADIUS,
       );
+      // Colour comes from the catalog's measured B−V index, muted toward
+      // white; stars without photometry stay neutral rather than invented.
       const color = new THREE.Color(
-        star.magnitude < 0.5
-          ? "#ffffff"
-          : star.magnitude < 2
-            ? "#e6efff"
-            : "#b8cde5",
+        starColorFromColorIndex(star.colorIndex),
       );
+      color.multiplyScalar(0.82 + 0.18 * starBrightness(star.magnitude));
 
       positions[index * 3] = position.x;
       positions[index * 3 + 1] = position.y;
@@ -813,23 +815,36 @@ function getStarLabelTexture(name: string): LabelTexture {
 function StarLabels({
   stars,
   fov,
+  selectedStarName,
   onSelectStar,
 }: {
   stars: SkyStar[];
   fov: number;
+  selectedStarName?: string | null;
   onSelectStar: (name: string) => void;
 }) {
   // The full scene includes the lower hemisphere; labels belong to the sky
   // above the ground, and labelling both halves would double the clutter.
   const magnitudeLimit = labelMagnitudeLimitForFov(fov);
-  const labeled = useMemo(
-    () =>
-      selectLabeledStars(
-        stars.filter((star) => star.altitude > 0),
-        magnitudeLimit,
-      ),
-    [stars, magnitudeLimit],
-  );
+  const labeled = useMemo(() => {
+    const aboveHorizon = selectLabeledStars(
+      stars.filter((star) => star.altitude > 0),
+      magnitudeLimit,
+    );
+
+    // A selected star keeps its name even when it is fainter than the label
+    // limit or below the ground, so the selection is always identifiable.
+    if (
+      !selectedStarName ||
+      aboveHorizon.some((star) => star.name === selectedStarName)
+    ) {
+      return aboveHorizon;
+    }
+
+    const selected = stars.find((star) => star.name === selectedStarName);
+
+    return selected ? [...aboveHorizon, selected] : aboveHorizon;
+  }, [stars, magnitudeLimit, selectedStarName]);
   const viewportHeight = useThree((state) => state.size.height);
   const labelHeight = spriteWorldHeight({
     screenPx: LABEL_SCREEN_PX.star,
@@ -2192,6 +2207,7 @@ export default function SkyScene3D({
   showConstellationNames,
   showGround,
   selectedTargetId,
+  selectedStarName,
   onSelectTarget,
   onSelectStar,
 }: SkyScene3DProps) {
@@ -2208,10 +2224,11 @@ export default function SkyScene3D({
         onSelectStar={onSelectStar}
         dimBelowHorizon={showGround}
       />
-      {showStarNames && (
+      {(showStarNames || selectedStarName) && (
         <StarLabels
           stars={stars}
           fov={fov}
+          selectedStarName={selectedStarName}
           onSelectStar={onSelectStar}
         />
       )}

@@ -23,12 +23,12 @@ export const STAR_SIZE_MIN_PX = 1.8;
 export const STAR_SIZE_MAX_PX = 7;
 
 /**
- * Magnitudes brighter than this are clamped to the brightest size. The
- * catalog's faint end is V 3.37, so 3.5 leaves a little headroom without
- * imagining stars the catalog does not contain.
+ * Magnitudes outside this range are clamped. The faint end matches the merged
+ * catalog's V ≤ 6.5 limit, so the thousands of faint stars keep a real
+ * magnitude scale instead of collapsing onto one size.
  */
 export const STAR_BRIGHT_MAGNITUDE = -1.5;
-export const STAR_FAINT_MAGNITUDE = 3.5;
+export const STAR_FAINT_MAGNITUDE = 6.5;
 
 function brightnessFraction(magnitude: number): number {
   const span = STAR_FAINT_MAGNITUDE - STAR_BRIGHT_MAGNITUDE;

@@ -1,0 +1,2440 @@
+{
+  "source": {
+    "catalog": "OpenNGC",
+    "file": "NGC.csv",
+    "url": "https://github.com/mattiaverga/OpenNGC",
+    "license": "CC BY-SA 4.0",
+    "retrieved": "2026-12-13",
+    "sourceSha256": "e78523ee0cf278d6e6baa74ea967b2e128f5a4567912d7be56620f860b93f63c",
+    "equinox": "J2000.0",
+    "scope": "All Messier objects with a supported object category",
+    "note": "Right ascension is hours, declination degrees, angular dimensions arcminutes, magnitude in the band named by magnitudeBand."
+  },
+  "counts": {
+    "imported": 96,
+    "skipped": 2,
+    "alreadyCurated": 9
+  },
+  "skipped": [
+    {
+      "messier": 24,
+      "name": "IC4715",
+      "typeCode": "*Ass",
+      "reason": "no matching object category"
+    },
+    {
+      "messier": 73,
+      "name": "NGC6994",
+      "typeCode": "Other",
+      "reason": "no matching object category"
+    }
+  ],
+  "existing": [
+    {
+      "messier": 31,
+      "name": "NGC0224",
+      "curatedId": "andromeda"
+    },
+    {
+      "messier": 33,
+      "name": "NGC0598",
+      "curatedId": "triangulum-galaxy"
+    },
+    {
+      "messier": 1,
+      "name": "NGC1952",
+      "curatedId": "crab-nebula"
+    },
+    {
+      "messier": 42,
+      "name": "NGC1976",
+      "curatedId": "orion-nebula"
+    },
+    {
+      "messier": 51,
+      "name": "NGC5194",
+      "curatedId": "whirlpool-galaxy"
+    },
+    {
+      "messier": 13,
+      "name": "NGC6205",
+      "curatedId": "hercules-cluster"
+    },
+    {
+      "messier": 8,
+      "name": "NGC6523",
+      "curatedId": "lagoon-nebula"
+    },
+    {
+      "messier": 57,
+      "name": "NGC6720",
+      "curatedId": "ring-nebula"
+    },
+    {
+      "messier": 27,
+      "name": "NGC6853",
+      "curatedId": "dumbbell-nebula"
+    }
+  ],
+  "objects": [
+    {
+      "id": "m2",
+      "name": "M2",
+      "type": "cluster",
+      "magnitude": 6.25,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Aquarius, catalogued as M2 (NGC 7089).",
+      "constellation": "Aquarius",
+      "catalogIds": [
+        "M2",
+        "NGC 7089"
+      ],
+      "aliases": [
+        "NGC 7089",
+        "NGC7089"
+      ],
+      "rightAscension": 21.557502777777778,
+      "declination": -0.8233055555555555,
+      "angularWidthArcminutes": 8.4,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m3",
+      "name": "M3",
+      "type": "cluster",
+      "magnitude": 6.39,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Canes Venatici, catalogued as M3 (NGC 5272).",
+      "constellation": "Canes Venatici",
+      "catalogIds": [
+        "M3",
+        "NGC 5272"
+      ],
+      "aliases": [
+        "NGC 5272",
+        "NGC5272"
+      ],
+      "rightAscension": 13.703119444444443,
+      "declination": 28.375444444444444,
+      "angularWidthArcminutes": 16.2,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m4",
+      "name": "M4",
+      "type": "cluster",
+      "magnitude": 5.4,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Scorpius, catalogued as M4 (NGC 6121).",
+      "constellation": "Scorpius",
+      "catalogIds": [
+        "M4",
+        "NGC 6121"
+      ],
+      "aliases": [
+        "NGC 6121",
+        "NGC6121"
+      ],
+      "rightAscension": 16.393166666666666,
+      "declination": -26.52552777777778,
+      "angularWidthArcminutes": 28.2,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m5",
+      "name": "M5",
+      "type": "cluster",
+      "magnitude": 5.95,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Se1, catalogued as M5 (NGC 5904).",
+      "catalogIds": [
+        "M5",
+        "NGC 5904"
+      ],
+      "aliases": [
+        "NGC 5904",
+        "NGC5904"
+      ],
+      "rightAscension": 15.309375000000001,
+      "declination": 2.082694444444445,
+      "angularWidthArcminutes": 15,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m6",
+      "name": "Butterfly Cluster",
+      "type": "cluster",
+      "magnitude": 4.2,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Scorpius, catalogued as M6 (NGC 6405).",
+      "constellation": "Scorpius",
+      "catalogIds": [
+        "M6",
+        "NGC 6405"
+      ],
+      "aliases": [
+        "M6",
+        "NGC 6405",
+        "NGC6405"
+      ],
+      "rightAscension": 17.672430555555557,
+      "declination": -32.25416666666667,
+      "angularWidthArcminutes": 15.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m7",
+      "name": "Ptolemy's Cluster",
+      "type": "cluster",
+      "magnitude": 3.3,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Scorpius, catalogued as M7 (NGC 6475).",
+      "constellation": "Scorpius",
+      "catalogIds": [
+        "M7",
+        "NGC 6475"
+      ],
+      "aliases": [
+        "M7",
+        "NGC 6475",
+        "NGC6475"
+      ],
+      "rightAscension": 17.89755,
+      "declination": -34.792833333333334,
+      "angularWidthArcminutes": 22.2,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m9",
+      "name": "M9",
+      "type": "cluster",
+      "magnitude": 8.42,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M9 (NGC 6333).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M9",
+        "NGC 6333"
+      ],
+      "aliases": [
+        "NGC 6333",
+        "NGC6333"
+      ],
+      "rightAscension": 17.31993888888889,
+      "declination": -18.51625,
+      "angularWidthArcminutes": 6.9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m10",
+      "name": "M10",
+      "type": "cluster",
+      "magnitude": 4.98,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M10 (NGC 6254).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M10",
+        "NGC 6254"
+      ],
+      "aliases": [
+        "NGC 6254",
+        "NGC6254"
+      ],
+      "rightAscension": 16.95249722222222,
+      "declination": -4.099333333333333,
+      "angularWidthArcminutes": 9.3,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m11",
+      "name": "Amas de l'Ecu de Sobieski,Wild Duck Cluster",
+      "type": "cluster",
+      "magnitude": 5.8,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Scutum, catalogued as M11 (NGC 6705).",
+      "constellation": "Scutum",
+      "catalogIds": [
+        "M11",
+        "NGC 6705"
+      ],
+      "aliases": [
+        "M11",
+        "NGC 6705",
+        "NGC6705"
+      ],
+      "rightAscension": 18.85166388888889,
+      "declination": -6.270027777777778,
+      "angularWidthArcminutes": 9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m12",
+      "name": "M12",
+      "type": "cluster",
+      "magnitude": 6.07,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M12 (NGC 6218).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M12",
+        "NGC 6218"
+      ],
+      "aliases": [
+        "NGC 6218",
+        "NGC6218"
+      ],
+      "rightAscension": 16.787366666666667,
+      "declination": -1.9478333333333333,
+      "angularWidthArcminutes": 11.1,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m14",
+      "name": "M14",
+      "type": "cluster",
+      "magnitude": 5.73,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M14 (NGC 6402).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M14",
+        "NGC 6402"
+      ],
+      "aliases": [
+        "NGC 6402",
+        "NGC6402"
+      ],
+      "rightAscension": 17.62671111111111,
+      "declination": -3.2459166666666666,
+      "angularWidthArcminutes": 9.9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m15",
+      "name": "M15",
+      "type": "cluster",
+      "magnitude": 6.3,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Pegasus, catalogued as M15 (NGC 7078).",
+      "constellation": "Pegasus",
+      "catalogIds": [
+        "M15",
+        "NGC 7078"
+      ],
+      "aliases": [
+        "NGC 7078",
+        "NGC7078"
+      ],
+      "rightAscension": 21.49955,
+      "declination": 12.166833333333333,
+      "angularWidthArcminutes": 11.1,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m16",
+      "name": "Eagle Nebula",
+      "type": "nebula",
+      "magnitude": 6,
+      "magnitudeBand": "V",
+      "description": "Nebula in Se2, catalogued as M16 (NGC 6611).",
+      "catalogIds": [
+        "M16",
+        "NGC 6611"
+      ],
+      "aliases": [
+        "M16",
+        "NGC 6611",
+        "NGC6611"
+      ],
+      "rightAscension": 18.313380555555558,
+      "declination": -13.807222222222222,
+      "angularWidthArcminutes": 120,
+      "angularHeightArcminutes": 25,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m17",
+      "name": "Checkmark Nebula,Lobster Nebula,Swan Nebula,omega Nebula",
+      "type": "nebula",
+      "magnitude": 7,
+      "magnitudeBand": "V",
+      "description": "Nebula in Sagittarius, catalogued as M17 (NGC 6618).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M17",
+        "NGC 6618"
+      ],
+      "aliases": [
+        "M17",
+        "NGC 6618",
+        "NGC6618"
+      ],
+      "rightAscension": 18.346419444444443,
+      "declination": -16.17152777777778,
+      "angularWidthArcminutes": 12.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m18",
+      "name": "M18",
+      "type": "cluster",
+      "magnitude": 6.9,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M18 (NGC 6613).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M18",
+        "NGC 6613"
+      ],
+      "aliases": [
+        "NGC 6613",
+        "NGC6613"
+      ],
+      "rightAscension": 18.33291388888889,
+      "declination": -17.101972222222223,
+      "angularWidthArcminutes": 6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m19",
+      "name": "M19",
+      "type": "cluster",
+      "magnitude": 5.57,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M19 (NGC 6273).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M19",
+        "NGC 6273"
+      ],
+      "aliases": [
+        "NGC 6273",
+        "NGC6273"
+      ],
+      "rightAscension": 17.0438,
+      "declination": -26.267944444444442,
+      "angularWidthArcminutes": 7.5,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m20",
+      "name": "Trifid Nebula",
+      "type": "nebula",
+      "magnitude": 8.5,
+      "magnitudeBand": "V",
+      "description": "Nebula in Sagittarius, catalogued as M20 (NGC 6514).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M20",
+        "NGC 6514"
+      ],
+      "aliases": [
+        "M20",
+        "NGC 6514",
+        "NGC6514"
+      ],
+      "rightAscension": 18.045030555555556,
+      "declination": -22.971888888888888,
+      "angularWidthArcminutes": 28,
+      "angularHeightArcminutes": 28,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m21",
+      "name": "M21",
+      "type": "cluster",
+      "magnitude": 5.9,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M21 (NGC 6531).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M21",
+        "NGC 6531"
+      ],
+      "aliases": [
+        "NGC 6531",
+        "NGC6531"
+      ],
+      "rightAscension": 18.070402777777776,
+      "declination": -22.490055555555557,
+      "angularWidthArcminutes": 6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m22",
+      "name": "M22",
+      "type": "cluster",
+      "magnitude": 5.1,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M22 (NGC 6656).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M22",
+        "NGC 6656"
+      ],
+      "aliases": [
+        "NGC 6656",
+        "NGC6656"
+      ],
+      "rightAscension": 18.606722222222224,
+      "declination": -23.903416666666665,
+      "angularWidthArcminutes": 12.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m23",
+      "name": "M23",
+      "type": "cluster",
+      "magnitude": 5.5,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M23 (NGC 6494).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M23",
+        "NGC 6494"
+      ],
+      "aliases": [
+        "NGC 6494",
+        "NGC6494"
+      ],
+      "rightAscension": 17.951325,
+      "declination": -18.985333333333333,
+      "angularWidthArcminutes": 16.8,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m25",
+      "name": "M25",
+      "type": "cluster",
+      "magnitude": 4.6,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M25 (IC 4725).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M25",
+        "IC 4725"
+      ],
+      "aliases": [
+        "IC 4725",
+        "IC4725"
+      ],
+      "rightAscension": 18.529658333333334,
+      "declination": -19.114944444444447,
+      "angularWidthArcminutes": 14.1,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m26",
+      "name": "M26",
+      "type": "cluster",
+      "magnitude": 8.87,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Scutum, catalogued as M26 (NGC 6694).",
+      "constellation": "Scutum",
+      "catalogIds": [
+        "M26",
+        "NGC 6694"
+      ],
+      "aliases": [
+        "NGC 6694",
+        "NGC6694"
+      ],
+      "rightAscension": 18.755183333333335,
+      "declination": -9.38361111111111,
+      "angularWidthArcminutes": 6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m28",
+      "name": "M28",
+      "type": "cluster",
+      "magnitude": 6.9,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M28 (NGC 6626).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M28",
+        "NGC 6626"
+      ],
+      "aliases": [
+        "NGC 6626",
+        "NGC6626"
+      ],
+      "rightAscension": 18.40913611111111,
+      "declination": -24.869833333333332,
+      "angularWidthArcminutes": 5.1,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m29",
+      "name": "M29",
+      "type": "cluster",
+      "magnitude": 6.6,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Cygnus, catalogued as M29 (NGC 6913).",
+      "constellation": "Cygnus",
+      "catalogIds": [
+        "M29",
+        "NGC 6913"
+      ],
+      "aliases": [
+        "NGC 6913",
+        "NGC6913"
+      ],
+      "rightAscension": 20.399380555555556,
+      "declination": 38.507666666666665,
+      "angularWidthArcminutes": 3.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m30",
+      "name": "M30",
+      "type": "cluster",
+      "magnitude": 7.1,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Capricornus, catalogued as M30 (NGC 7099).",
+      "constellation": "Capricornus",
+      "catalogIds": [
+        "M30",
+        "NGC 7099"
+      ],
+      "aliases": [
+        "NGC 7099",
+        "NGC7099"
+      ],
+      "rightAscension": 21.672783333333335,
+      "declination": -23.179083333333335,
+      "angularWidthArcminutes": 9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m32",
+      "name": "M32",
+      "type": "galaxy",
+      "magnitude": 8.13,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Andromeda, catalogued as M32 (NGC 0221).",
+      "constellation": "Andromeda",
+      "catalogIds": [
+        "M32",
+        "NGC 0221"
+      ],
+      "aliases": [
+        "NGC 0221",
+        "NGC0221"
+      ],
+      "rightAscension": 0.7116194444444444,
+      "declination": 40.86527777777778,
+      "angularWidthArcminutes": 7.74,
+      "angularHeightArcminutes": 4.86,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m34",
+      "name": "M34",
+      "type": "cluster",
+      "magnitude": 5.2,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Perseus, catalogued as M34 (NGC 1039).",
+      "constellation": "Perseus",
+      "catalogIds": [
+        "M34",
+        "NGC 1039"
+      ],
+      "aliases": [
+        "NGC 1039",
+        "NGC1039"
+      ],
+      "rightAscension": 2.702055555555556,
+      "declination": 42.74613888888889,
+      "angularWidthArcminutes": 22.5,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m35",
+      "name": "M35",
+      "type": "cluster",
+      "magnitude": 5.6,
+      "magnitudeBand": "B",
+      "description": "Star cluster in Gemini, catalogued as M35 (NGC 2168).",
+      "constellation": "Gemini",
+      "catalogIds": [
+        "M35",
+        "NGC 2168"
+      ],
+      "aliases": [
+        "NGC 2168",
+        "NGC2168"
+      ],
+      "rightAscension": 6.151405555555556,
+      "declination": 24.338638888888887,
+      "angularWidthArcminutes": 24,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m36",
+      "name": "M36",
+      "type": "cluster",
+      "magnitude": 6,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Auriga, catalogued as M36 (NGC 1960).",
+      "constellation": "Auriga",
+      "catalogIds": [
+        "M36",
+        "NGC 1960"
+      ],
+      "aliases": [
+        "NGC 1960",
+        "NGC1960"
+      ],
+      "rightAscension": 5.604927777777777,
+      "declination": 34.14075,
+      "angularWidthArcminutes": 7.2,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m37",
+      "name": "M37",
+      "type": "cluster",
+      "magnitude": 5.6,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Auriga, catalogued as M37 (NGC 2099).",
+      "constellation": "Auriga",
+      "catalogIds": [
+        "M37",
+        "NGC 2099"
+      ],
+      "aliases": [
+        "NGC 2099",
+        "NGC2099"
+      ],
+      "rightAscension": 5.871763888888889,
+      "declination": 32.553,
+      "angularWidthArcminutes": 11.4,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m38",
+      "name": "M38",
+      "type": "cluster",
+      "magnitude": 6.4,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Auriga, catalogued as M38 (NGC 1912).",
+      "constellation": "Auriga",
+      "catalogIds": [
+        "M38",
+        "NGC 1912"
+      ],
+      "aliases": [
+        "NGC 1912",
+        "NGC1912"
+      ],
+      "rightAscension": 5.478469444444444,
+      "declination": 35.85491666666667,
+      "angularWidthArcminutes": 9.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m39",
+      "name": "M39",
+      "type": "cluster",
+      "magnitude": 4.6,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Cygnus, catalogued as M39 (NGC 7092).",
+      "constellation": "Cygnus",
+      "catalogIds": [
+        "M39",
+        "NGC 7092"
+      ],
+      "aliases": [
+        "NGC 7092",
+        "NGC7092"
+      ],
+      "rightAscension": 21.530088888888887,
+      "declination": 48.43816666666666,
+      "angularWidthArcminutes": 19.5,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m41",
+      "name": "M41",
+      "type": "cluster",
+      "magnitude": 4.5,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Canis Major, catalogued as M41 (NGC 2287).",
+      "constellation": "Canis Major",
+      "catalogIds": [
+        "M41",
+        "NGC 2287"
+      ],
+      "aliases": [
+        "NGC 2287",
+        "NGC2287"
+      ],
+      "rightAscension": 6.76665,
+      "declination": -20.75422222222222,
+      "angularWidthArcminutes": 12,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m43",
+      "name": "Mairan's Nebula",
+      "type": "nebula",
+      "magnitude": 9,
+      "magnitudeBand": "V",
+      "description": "Nebula in Orion, catalogued as M43 (NGC 1982).",
+      "constellation": "Orion",
+      "catalogIds": [
+        "M43",
+        "NGC 1982"
+      ],
+      "aliases": [
+        "M43",
+        "NGC 1982",
+        "NGC1982"
+      ],
+      "rightAscension": 5.5920499999999995,
+      "declination": -5.2674722222222226,
+      "angularWidthArcminutes": 20,
+      "angularHeightArcminutes": 15,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m44",
+      "name": "Beehive,Praesepe Cluster",
+      "type": "cluster",
+      "magnitude": 3.1,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Cancer, catalogued as M44 (NGC 2632).",
+      "constellation": "Cancer",
+      "catalogIds": [
+        "M44",
+        "NGC 2632"
+      ],
+      "aliases": [
+        "M44",
+        "NGC 2632",
+        "NGC2632"
+      ],
+      "rightAscension": 8.672833333333333,
+      "declination": 19.672055555555556,
+      "angularWidthArcminutes": 108.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m46",
+      "name": "M46",
+      "type": "cluster",
+      "magnitude": 6.1,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Puppis, catalogued as M46 (NGC 2437).",
+      "constellation": "Puppis",
+      "catalogIds": [
+        "M46",
+        "NGC 2437"
+      ],
+      "aliases": [
+        "NGC 2437",
+        "NGC2437"
+      ],
+      "rightAscension": 7.6963388888888895,
+      "declination": -14.81,
+      "angularWidthArcminutes": 21,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m47",
+      "name": "M47",
+      "type": "cluster",
+      "magnitude": 4.4,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Puppis, catalogued as M47 (NGC 2478).",
+      "constellation": "Puppis",
+      "catalogIds": [
+        "M47",
+        "NGC 2478"
+      ],
+      "aliases": [
+        "NGC 2478",
+        "NGC2422"
+      ],
+      "rightAscension": 7.609727777777778,
+      "declination": -14.482611111111112,
+      "angularWidthArcminutes": 19.8,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m48",
+      "name": "M48",
+      "type": "cluster",
+      "magnitude": 5.8,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Hydra, catalogued as M48 (NGC 2548).",
+      "constellation": "Hydra",
+      "catalogIds": [
+        "M48",
+        "NGC 2548"
+      ],
+      "aliases": [
+        "NGC 2548",
+        "NGC2548"
+      ],
+      "rightAscension": 8.228661111111112,
+      "declination": -5.750444444444445,
+      "angularWidthArcminutes": 28.2,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m49",
+      "name": "M49",
+      "type": "galaxy",
+      "magnitude": 8.28,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M49 (NGC 4472).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M49",
+        "NGC 4472"
+      ],
+      "aliases": [
+        "NGC 4472",
+        "NGC4472"
+      ],
+      "rightAscension": 12.496322222222222,
+      "declination": 8.000472222222223,
+      "angularWidthArcminutes": 10.21,
+      "angularHeightArcminutes": 8.38,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m50",
+      "name": "M50",
+      "type": "cluster",
+      "magnitude": 5.9,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Monoceros, catalogued as M50 (NGC 2323).",
+      "constellation": "Monoceros",
+      "catalogIds": [
+        "M50",
+        "NGC 2323"
+      ],
+      "aliases": [
+        "NGC 2323",
+        "NGC2323"
+      ],
+      "rightAscension": 7.044575,
+      "declination": -8.364027777777778,
+      "angularWidthArcminutes": 14.1,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m52",
+      "name": "M52",
+      "type": "cluster",
+      "magnitude": 6.9,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Cassiopeia, catalogued as M52 (NGC 7654).",
+      "constellation": "Cassiopeia",
+      "catalogIds": [
+        "M52",
+        "NGC 7654"
+      ],
+      "aliases": [
+        "NGC 7654",
+        "NGC7654"
+      ],
+      "rightAscension": 23.413444444444444,
+      "declination": 61.59316666666667,
+      "angularWidthArcminutes": 9.9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m53",
+      "name": "M53",
+      "type": "cluster",
+      "magnitude": 7.79,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Coma Berenices, catalogued as M53 (NGC 5024).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M53",
+        "NGC 5024"
+      ],
+      "aliases": [
+        "NGC 5024",
+        "NGC5024"
+      ],
+      "rightAscension": 13.215341666666665,
+      "declination": 18.16911111111111,
+      "angularWidthArcminutes": 9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m54",
+      "name": "M54",
+      "type": "cluster",
+      "magnitude": 7.7,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M54 (NGC 6715).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M54",
+        "NGC 6715"
+      ],
+      "aliases": [
+        "NGC 6715",
+        "NGC6715"
+      ],
+      "rightAscension": 18.917575000000003,
+      "declination": -30.478499999999997,
+      "angularWidthArcminutes": 5.1,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m55",
+      "name": "M55",
+      "type": "cluster",
+      "magnitude": 6.49,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M55 (NGC 6809).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M55",
+        "NGC 6809"
+      ],
+      "aliases": [
+        "NGC 6809",
+        "NGC6809"
+      ],
+      "rightAscension": 19.6665,
+      "declination": -30.962083333333332,
+      "angularWidthArcminutes": 12,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m56",
+      "name": "M56",
+      "type": "cluster",
+      "magnitude": 8.4,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Lyra, catalogued as M56 (NGC 6779).",
+      "constellation": "Lyra",
+      "catalogIds": [
+        "M56",
+        "NGC 6779"
+      ],
+      "aliases": [
+        "NGC 6779",
+        "NGC6779"
+      ],
+      "rightAscension": 19.276530555555553,
+      "declination": 30.1845,
+      "angularWidthArcminutes": 5.8,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m58",
+      "name": "M58",
+      "type": "galaxy",
+      "magnitude": 10.3,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sb) in Virgo, catalogued as M58 (NGC 4579).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M58",
+        "NGC 4579"
+      ],
+      "aliases": [
+        "NGC 4579",
+        "NGC4579"
+      ],
+      "rightAscension": 12.628755555555555,
+      "declination": 11.818194444444444,
+      "angularWidthArcminutes": 5.01,
+      "angularHeightArcminutes": 3.84,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m59",
+      "name": "M59",
+      "type": "galaxy",
+      "magnitude": 9.56,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M59 (NGC 4621).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M59",
+        "NGC 4621"
+      ],
+      "aliases": [
+        "NGC 4621",
+        "NGC4621"
+      ],
+      "rightAscension": 12.700622222222222,
+      "declination": 11.647027777777778,
+      "angularWidthArcminutes": 4.55,
+      "angularHeightArcminutes": 3.21,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m60",
+      "name": "M60",
+      "type": "galaxy",
+      "magnitude": 8.79,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M60 (NGC 4649).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M60",
+        "NGC 4649"
+      ],
+      "aliases": [
+        "NGC 4649",
+        "NGC4649"
+      ],
+      "rightAscension": 12.727772222222223,
+      "declination": 11.552694444444445,
+      "angularWidthArcminutes": 6.78,
+      "angularHeightArcminutes": 5.45,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m61",
+      "name": "M61",
+      "type": "galaxy",
+      "magnitude": 10.25,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sbc) in Virgo, catalogued as M61 (NGC 4303).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M61",
+        "NGC 4303"
+      ],
+      "aliases": [
+        "NGC 4303",
+        "NGC4303"
+      ],
+      "rightAscension": 12.36525,
+      "declination": 4.473638888888889,
+      "angularWidthArcminutes": 6.89,
+      "angularHeightArcminutes": 6.56,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m62",
+      "name": "M62",
+      "type": "cluster",
+      "magnitude": 6.45,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M62 (NGC 6266).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M62",
+        "NGC 6266"
+      ],
+      "aliases": [
+        "NGC 6266",
+        "NGC6266"
+      ],
+      "rightAscension": 17.020166666666665,
+      "declination": -30.112361111111113,
+      "angularWidthArcminutes": 7.8,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m63",
+      "name": "Sunflower Galaxy",
+      "type": "galaxy",
+      "magnitude": 8.61,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sbc) in Canes Venatici, catalogued as M63 (NGC 5055).",
+      "constellation": "Canes Venatici",
+      "catalogIds": [
+        "M63",
+        "NGC 5055"
+      ],
+      "aliases": [
+        "M63",
+        "NGC 5055",
+        "NGC5055"
+      ],
+      "rightAscension": 13.263702777777779,
+      "declination": 42.02927777777778,
+      "angularWidthArcminutes": 11.83,
+      "angularHeightArcminutes": 7.16,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m64",
+      "name": "Black Eye Galaxy,Evil Eye Galaxy",
+      "type": "galaxy",
+      "magnitude": 8.52,
+      "magnitudeBand": "V",
+      "description": "Galaxy (SABa) in Coma Berenices, catalogued as M64 (NGC 4826).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M64",
+        "NGC 4826"
+      ],
+      "aliases": [
+        "M64",
+        "NGC 4826",
+        "NGC4826"
+      ],
+      "rightAscension": 12.945455555555556,
+      "declination": 21.682972222222222,
+      "angularWidthArcminutes": 10.52,
+      "angularHeightArcminutes": 5.33,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m65",
+      "name": "M65",
+      "type": "galaxy",
+      "magnitude": 9.32,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sa) in Leo, catalogued as M65 (NGC 3623).",
+      "constellation": "Leo",
+      "catalogIds": [
+        "M65",
+        "NGC 3623"
+      ],
+      "aliases": [
+        "NGC 3623",
+        "NGC3623"
+      ],
+      "rightAscension": 11.315533333333335,
+      "declination": 13.092361111111112,
+      "angularWidthArcminutes": 7.64,
+      "angularHeightArcminutes": 1.97,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m66",
+      "name": "M66",
+      "type": "galaxy",
+      "magnitude": 8.92,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sb) in Leo, catalogued as M66 (NGC 3627).",
+      "constellation": "Leo",
+      "catalogIds": [
+        "M66",
+        "NGC 3627"
+      ],
+      "aliases": [
+        "NGC 3627",
+        "NGC3627"
+      ],
+      "rightAscension": 11.33748888888889,
+      "declination": 12.991527777777778,
+      "angularWidthArcminutes": 10.28,
+      "angularHeightArcminutes": 4.61,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m67",
+      "name": "M67",
+      "type": "cluster",
+      "magnitude": 6.9,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Cancer, catalogued as M67 (NGC 2682).",
+      "constellation": "Cancer",
+      "catalogIds": [
+        "M67",
+        "NGC 2682"
+      ],
+      "aliases": [
+        "NGC 2682",
+        "NGC2682"
+      ],
+      "rightAscension": 8.855591666666667,
+      "declination": 11.811944444444444,
+      "angularWidthArcminutes": 33,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m68",
+      "name": "M68",
+      "type": "cluster",
+      "magnitude": 7.96,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Hydra, catalogued as M68 (NGC 4590).",
+      "constellation": "Hydra",
+      "catalogIds": [
+        "M68",
+        "NGC 4590"
+      ],
+      "aliases": [
+        "NGC 4590",
+        "NGC4590"
+      ],
+      "rightAscension": 12.657780555555556,
+      "declination": -26.74302777777778,
+      "angularWidthArcminutes": 6.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m69",
+      "name": "M69",
+      "type": "cluster",
+      "magnitude": 7.64,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M69 (NGC 6634).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M69",
+        "NGC 6634"
+      ],
+      "aliases": [
+        "NGC 6634",
+        "NGC6637"
+      ],
+      "rightAscension": 18.523119444444443,
+      "declination": -32.347972222222225,
+      "angularWidthArcminutes": 5.7,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m70",
+      "name": "M70",
+      "type": "cluster",
+      "magnitude": 7.87,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M70 (NGC 6681).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M70",
+        "NGC 6681"
+      ],
+      "aliases": [
+        "NGC 6681",
+        "NGC6681"
+      ],
+      "rightAscension": 18.720177777777778,
+      "declination": -32.291888888888884,
+      "angularWidthArcminutes": 6.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m71",
+      "name": "M71",
+      "type": "cluster",
+      "magnitude": 8.19,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagitta, catalogued as M71 (NGC 6839).",
+      "constellation": "Sagitta",
+      "catalogIds": [
+        "M71",
+        "NGC 6839"
+      ],
+      "aliases": [
+        "NGC 6839",
+        "NGC6838"
+      ],
+      "rightAscension": 19.896141666666665,
+      "declination": 18.778388888888887,
+      "angularWidthArcminutes": 6.9,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m72",
+      "name": "M72",
+      "type": "cluster",
+      "magnitude": 8.96,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Aquarius, catalogued as M72 (NGC 6981).",
+      "constellation": "Aquarius",
+      "catalogIds": [
+        "M72",
+        "NGC 6981"
+      ],
+      "aliases": [
+        "NGC 6981",
+        "NGC6981"
+      ],
+      "rightAscension": 20.89108611111111,
+      "declination": -12.537055555555556,
+      "angularWidthArcminutes": 4.5,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m74",
+      "name": "M74",
+      "type": "galaxy",
+      "magnitude": 9.31,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sc) in Pisces, catalogued as M74 (NGC 0628).",
+      "constellation": "Pisces",
+      "catalogIds": [
+        "M74",
+        "NGC 0628"
+      ],
+      "aliases": [
+        "NGC 0628",
+        "NGC0628"
+      ],
+      "rightAscension": 1.6115972222222223,
+      "declination": 15.783666666666667,
+      "angularWidthArcminutes": 9.89,
+      "angularHeightArcminutes": 9.33,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m75",
+      "name": "M75",
+      "type": "cluster",
+      "magnitude": 8.26,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Sagittarius, catalogued as M75 (NGC 6864).",
+      "constellation": "Sagittarius",
+      "catalogIds": [
+        "M75",
+        "NGC 6864"
+      ],
+      "aliases": [
+        "NGC 6864",
+        "NGC6864"
+      ],
+      "rightAscension": 20.101344444444447,
+      "declination": -21.922222222222224,
+      "angularWidthArcminutes": 3.6,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m76",
+      "name": "Barbell Nebula,Cork Nebula,Little Dumbbell Nebula",
+      "type": "nebula",
+      "magnitude": 10.1,
+      "magnitudeBand": "V",
+      "description": "Nebula in Perseus, catalogued as M76 (NGC 0651).",
+      "constellation": "Perseus",
+      "catalogIds": [
+        "M76",
+        "NGC 0651"
+      ],
+      "aliases": [
+        "M76",
+        "NGC 0651",
+        "NGC0650"
+      ],
+      "rightAscension": 1.7054694444444445,
+      "declination": 51.575472222222224,
+      "angularWidthArcminutes": 1.12,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m77",
+      "name": "M77",
+      "type": "galaxy",
+      "magnitude": 9.29,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sb) in Cetus, catalogued as M77 (NGC 1068).",
+      "constellation": "Cetus",
+      "catalogIds": [
+        "M77",
+        "NGC 1068"
+      ],
+      "aliases": [
+        "NGC 1068",
+        "NGC1068"
+      ],
+      "rightAscension": 2.7113083333333337,
+      "declination": -0.013277777777777777,
+      "angularWidthArcminutes": 6.11,
+      "angularHeightArcminutes": 5.61,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m78",
+      "name": "M78",
+      "type": "nebula",
+      "magnitude": 8,
+      "magnitudeBand": "V",
+      "description": "Nebula in Orion, catalogued as M78 (NGC 2068).",
+      "constellation": "Orion",
+      "catalogIds": [
+        "M78",
+        "NGC 2068"
+      ],
+      "aliases": [
+        "NGC 2068",
+        "NGC2068"
+      ],
+      "rightAscension": 5.779394444444445,
+      "declination": 0.07930555555555556,
+      "angularWidthArcminutes": 4.5,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m79",
+      "name": "M79",
+      "type": "cluster",
+      "magnitude": 8.16,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Lepus, catalogued as M79 (NGC 1904).",
+      "constellation": "Lepus",
+      "catalogIds": [
+        "M79",
+        "NGC 1904"
+      ],
+      "aliases": [
+        "NGC 1904",
+        "NGC1904"
+      ],
+      "rightAscension": 5.402941666666667,
+      "declination": -24.52422222222222,
+      "angularWidthArcminutes": 7.2,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m80",
+      "name": "M80",
+      "type": "cluster",
+      "magnitude": 7.3,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Scorpius, catalogued as M80 (NGC 6093).",
+      "constellation": "Scorpius",
+      "catalogIds": [
+        "M80",
+        "NGC 6093"
+      ],
+      "aliases": [
+        "NGC 6093",
+        "NGC6093"
+      ],
+      "rightAscension": 16.284030555555557,
+      "declination": -22.975111111111108,
+      "angularWidthArcminutes": 5.7,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m81",
+      "name": "Bode's Galaxy",
+      "type": "galaxy",
+      "magnitude": 6.92,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sab) in Ursa Major, catalogued as M81 (NGC 3031).",
+      "constellation": "Ursa Major",
+      "catalogIds": [
+        "M81",
+        "NGC 3031"
+      ],
+      "aliases": [
+        "M81",
+        "NGC 3031",
+        "NGC3031"
+      ],
+      "rightAscension": 9.925880555555555,
+      "declination": 69.06530555555555,
+      "angularWidthArcminutes": 21.63,
+      "angularHeightArcminutes": 11.25,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m82",
+      "name": "Cigar Galaxy",
+      "type": "galaxy",
+      "magnitude": 8.3,
+      "magnitudeBand": "V",
+      "description": "Galaxy (S?) in Ursa Major, catalogued as M82 (NGC 3034).",
+      "constellation": "Ursa Major",
+      "catalogIds": [
+        "M82",
+        "NGC 3034"
+      ],
+      "aliases": [
+        "M82",
+        "NGC 3034",
+        "NGC3034"
+      ],
+      "rightAscension": 9.931313888888889,
+      "declination": 69.6793888888889,
+      "angularWidthArcminutes": 10.99,
+      "angularHeightArcminutes": 5.11,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m83",
+      "name": "Southern Pinwheel Galaxy",
+      "type": "galaxy",
+      "magnitude": 7.21,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sc) in Hydra, catalogued as M83 (NGC 5236).",
+      "constellation": "Hydra",
+      "catalogIds": [
+        "M83",
+        "NGC 5236"
+      ],
+      "aliases": [
+        "M83",
+        "NGC 5236",
+        "NGC5236"
+      ],
+      "rightAscension": 13.616930555555555,
+      "declination": -29.86541666666667,
+      "angularWidthArcminutes": 13.61,
+      "angularHeightArcminutes": 13.21,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m84",
+      "name": "M84",
+      "type": "galaxy",
+      "magnitude": 9.79,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M84 (NGC 4374).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M84",
+        "NGC 4374"
+      ],
+      "aliases": [
+        "NGC 4374",
+        "NGC4374"
+      ],
+      "rightAscension": 12.417705555555555,
+      "declination": 12.886972222222221,
+      "angularWidthArcminutes": 7.41,
+      "angularHeightArcminutes": 6.44,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m85",
+      "name": "M85",
+      "type": "galaxy",
+      "magnitude": 9.05,
+      "magnitudeBand": "V",
+      "description": "Galaxy (S0-a) in Coma Berenices, catalogued as M85 (NGC 4382).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M85",
+        "NGC 4382"
+      ],
+      "aliases": [
+        "NGC 4382",
+        "NGC4382"
+      ],
+      "rightAscension": 12.423363888888888,
+      "declination": 18.1915,
+      "angularWidthArcminutes": 6.95,
+      "angularHeightArcminutes": 5.35,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m86",
+      "name": "M86",
+      "type": "galaxy",
+      "magnitude": 8.86,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M86 (NGC 4406).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M86",
+        "NGC 4406"
+      ],
+      "aliases": [
+        "NGC 4406",
+        "NGC4406"
+      ],
+      "rightAscension": 12.436594444444445,
+      "declination": 12.946222222222222,
+      "angularWidthArcminutes": 11.53,
+      "angularHeightArcminutes": 8.43,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m87",
+      "name": "Virgo Galaxy",
+      "type": "galaxy",
+      "magnitude": 9,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M87 (NGC 4486).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M87",
+        "NGC 4486"
+      ],
+      "aliases": [
+        "M87",
+        "NGC 4486",
+        "NGC4486"
+      ],
+      "rightAscension": 12.513727777777778,
+      "declination": 12.39111111111111,
+      "angularWidthArcminutes": 7.11,
+      "angularHeightArcminutes": 6.67,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m88",
+      "name": "M88",
+      "type": "galaxy",
+      "magnitude": 10.33,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sb) in Coma Berenices, catalogued as M88 (NGC 4501).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M88",
+        "NGC 4501"
+      ],
+      "aliases": [
+        "NGC 4501",
+        "NGC4501"
+      ],
+      "rightAscension": 12.533100000000001,
+      "declination": 14.420388888888889,
+      "angularWidthArcminutes": 8.65,
+      "angularHeightArcminutes": 4.38,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m89",
+      "name": "M89",
+      "type": "galaxy",
+      "magnitude": 10.08,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Virgo, catalogued as M89 (NGC 4552).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M89",
+        "NGC 4552"
+      ],
+      "aliases": [
+        "NGC 4552",
+        "NGC4552"
+      ],
+      "rightAscension": 12.594391666666667,
+      "declination": 12.556333333333335,
+      "angularWidthArcminutes": 8.13,
+      "angularHeightArcminutes": 8,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m90",
+      "name": "M90",
+      "type": "galaxy",
+      "magnitude": 9.54,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sab) in Virgo, catalogued as M90 (NGC 4569).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M90",
+        "NGC 4569"
+      ],
+      "aliases": [
+        "NGC 4569",
+        "NGC4569"
+      ],
+      "rightAscension": 12.613830555555555,
+      "declination": 13.162944444444445,
+      "angularWidthArcminutes": 9.12,
+      "angularHeightArcminutes": 3.82,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m91",
+      "name": "M91",
+      "type": "galaxy",
+      "magnitude": 10.96,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sb) in Coma Berenices, catalogued as M91 (NGC 4548).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M91",
+        "NGC 4548"
+      ],
+      "aliases": [
+        "NGC 4548",
+        "NGC4548"
+      ],
+      "rightAscension": 12.590680555555556,
+      "declination": 14.496333333333332,
+      "angularWidthArcminutes": 5.55,
+      "angularHeightArcminutes": 4.52,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m92",
+      "name": "M92",
+      "type": "cluster",
+      "magnitude": 6.52,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Hercules, catalogued as M92 (NGC 6341).",
+      "constellation": "Hercules",
+      "catalogIds": [
+        "M92",
+        "NGC 6341"
+      ],
+      "aliases": [
+        "NGC 6341",
+        "NGC6341"
+      ],
+      "rightAscension": 17.285352777777778,
+      "declination": 43.13652777777778,
+      "angularWidthArcminutes": 14.4,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m93",
+      "name": "M93",
+      "type": "cluster",
+      "magnitude": 6.2,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Puppis, catalogued as M93 (NGC 2447).",
+      "constellation": "Puppis",
+      "catalogIds": [
+        "M93",
+        "NGC 2447"
+      ],
+      "aliases": [
+        "NGC 2447",
+        "NGC2447"
+      ],
+      "rightAscension": 7.741452777777778,
+      "declination": -23.853083333333334,
+      "angularWidthArcminutes": 15,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m94",
+      "name": "M94",
+      "type": "galaxy",
+      "magnitude": 8.24,
+      "magnitudeBand": "V",
+      "description": "Galaxy (SABa) in Canes Venatici, catalogued as M94 (NGC 4736).",
+      "constellation": "Canes Venatici",
+      "catalogIds": [
+        "M94",
+        "NGC 4736"
+      ],
+      "aliases": [
+        "NGC 4736",
+        "NGC4736"
+      ],
+      "rightAscension": 12.848072222222223,
+      "declination": 41.120444444444445,
+      "angularWidthArcminutes": 7.74,
+      "angularHeightArcminutes": 6.68,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m95",
+      "name": "M95",
+      "type": "galaxy",
+      "magnitude": 9.77,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sb) in Leo, catalogued as M95 (NGC 3351).",
+      "constellation": "Leo",
+      "catalogIds": [
+        "M95",
+        "NGC 3351"
+      ],
+      "aliases": [
+        "NGC 3351",
+        "NGC3351"
+      ],
+      "rightAscension": 10.732694444444444,
+      "declination": 11.703805555555554,
+      "angularWidthArcminutes": 7.23,
+      "angularHeightArcminutes": 4.45,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m96",
+      "name": "M96",
+      "type": "galaxy",
+      "magnitude": 9.21,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sab) in Leo, catalogued as M96 (NGC 3368).",
+      "constellation": "Leo",
+      "catalogIds": [
+        "M96",
+        "NGC 3368"
+      ],
+      "aliases": [
+        "NGC 3368",
+        "NGC3368"
+      ],
+      "rightAscension": 10.779372222222223,
+      "declination": 11.819944444444443,
+      "angularWidthArcminutes": 8.26,
+      "angularHeightArcminutes": 5.51,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m97",
+      "name": "Owl Nebula",
+      "type": "nebula",
+      "magnitude": 9.9,
+      "magnitudeBand": "V",
+      "description": "Nebula in Ursa Major, catalogued as M97 (NGC 3587).",
+      "constellation": "Ursa Major",
+      "catalogIds": [
+        "M97",
+        "NGC 3587"
+      ],
+      "aliases": [
+        "M97",
+        "NGC 3587",
+        "NGC3587"
+      ],
+      "rightAscension": 11.24658611111111,
+      "declination": 55.01902777777778,
+      "angularWidthArcminutes": 3.58,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 25,
+      "lightPollutionSensitivity": 0.85
+    },
+    {
+      "id": "m98",
+      "name": "M98",
+      "type": "galaxy",
+      "magnitude": 10.84,
+      "magnitudeBand": "V",
+      "description": "Galaxy (SABb) in Coma Berenices, catalogued as M98 (NGC 4192).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M98",
+        "NGC 4192"
+      ],
+      "aliases": [
+        "NGC 4192",
+        "NGC4192"
+      ],
+      "rightAscension": 12.230080555555556,
+      "declination": 14.900333333333334,
+      "angularWidthArcminutes": 11.04,
+      "angularHeightArcminutes": 2.66,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m99",
+      "name": "Coma Pinwheel,Virgo Cluster Pinwheel",
+      "type": "galaxy",
+      "magnitude": 9.84,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sc) in Coma Berenices, catalogued as M99 (NGC 4254).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M99",
+        "NGC 4254"
+      ],
+      "aliases": [
+        "M99",
+        "NGC 4254",
+        "NGC4254"
+      ],
+      "rightAscension": 12.313777777777778,
+      "declination": 14.416500000000001,
+      "angularWidthArcminutes": 5.04,
+      "angularHeightArcminutes": 4.74,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m100",
+      "name": "M100",
+      "type": "galaxy",
+      "magnitude": 9.47,
+      "magnitudeBand": "V",
+      "description": "Galaxy (SABb) in Coma Berenices, catalogued as M100 (NGC 4321).",
+      "constellation": "Coma Berenices",
+      "catalogIds": [
+        "M100",
+        "NGC 4321"
+      ],
+      "aliases": [
+        "NGC 4321",
+        "NGC4321"
+      ],
+      "rightAscension": 12.381897222222223,
+      "declination": 15.821805555555555,
+      "angularWidthArcminutes": 6.1,
+      "angularHeightArcminutes": 5.62,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m101",
+      "name": "M101",
+      "type": "galaxy",
+      "magnitude": 7.9,
+      "magnitudeBand": "V",
+      "description": "Galaxy (SABc) in Ursa Major, catalogued as M101 (NGC 5457).",
+      "constellation": "Ursa Major",
+      "catalogIds": [
+        "M101",
+        "NGC 5457"
+      ],
+      "aliases": [
+        "NGC 5457",
+        "NGC5457"
+      ],
+      "rightAscension": 14.053483333333334,
+      "declination": 54.34894444444445,
+      "angularWidthArcminutes": 23.99,
+      "angularHeightArcminutes": 23.07,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m103",
+      "name": "M103",
+      "type": "cluster",
+      "magnitude": 7.4,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Cassiopeia, catalogued as M103 (NGC 0581).",
+      "constellation": "Cassiopeia",
+      "catalogIds": [
+        "M103",
+        "NGC 0581"
+      ],
+      "aliases": [
+        "NGC 0581",
+        "NGC0581"
+      ],
+      "rightAscension": 1.5560583333333333,
+      "declination": 60.658,
+      "angularWidthArcminutes": 4.5,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m104",
+      "name": "Sombrero Galaxy",
+      "type": "galaxy",
+      "magnitude": 8.59,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sa) in Virgo, catalogued as M104 (NGC 4594).",
+      "constellation": "Virgo",
+      "catalogIds": [
+        "M104",
+        "NGC 4594"
+      ],
+      "aliases": [
+        "M104",
+        "NGC 4594",
+        "NGC4594"
+      ],
+      "rightAscension": 12.666508333333333,
+      "declination": -11.623055555555556,
+      "angularWidthArcminutes": 8.45,
+      "angularHeightArcminutes": 4.91,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m105",
+      "name": "M105",
+      "type": "galaxy",
+      "magnitude": 9.27,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Leo, catalogued as M105 (NGC 3379).",
+      "constellation": "Leo",
+      "catalogIds": [
+        "M105",
+        "NGC 3379"
+      ],
+      "aliases": [
+        "NGC 3379",
+        "NGC3379"
+      ],
+      "rightAscension": 10.797108333333334,
+      "declination": 12.58161111111111,
+      "angularWidthArcminutes": 4.89,
+      "angularHeightArcminutes": 4.25,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m106",
+      "name": "M106",
+      "type": "galaxy",
+      "magnitude": 9.29,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sbc) in Canes Venatici, catalogued as M106 (NGC 4258).",
+      "constellation": "Canes Venatici",
+      "catalogIds": [
+        "M106",
+        "NGC 4258"
+      ],
+      "aliases": [
+        "NGC 4258",
+        "NGC4258"
+      ],
+      "rightAscension": 12.315972222222223,
+      "declination": 47.30397222222222,
+      "angularWidthArcminutes": 16.98,
+      "angularHeightArcminutes": 7.24,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m107",
+      "name": "M107",
+      "type": "cluster",
+      "magnitude": 7.93,
+      "magnitudeBand": "V",
+      "description": "Star cluster in Ophiuchus, catalogued as M107 (NGC 6171).",
+      "constellation": "Ophiuchus",
+      "catalogIds": [
+        "M107",
+        "NGC 6171"
+      ],
+      "aliases": [
+        "NGC 6171",
+        "NGC6171"
+      ],
+      "rightAscension": 16.5422,
+      "declination": -13.053638888888889,
+      "angularWidthArcminutes": 7.8,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 20,
+      "lightPollutionSensitivity": 0.5
+    },
+    {
+      "id": "m108",
+      "name": "M108",
+      "type": "galaxy",
+      "magnitude": 10.05,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sc) in Ursa Major, catalogued as M108 (NGC 3556).",
+      "constellation": "Ursa Major",
+      "catalogIds": [
+        "M108",
+        "NGC 3556"
+      ],
+      "aliases": [
+        "NGC 3556",
+        "NGC3556"
+      ],
+      "rightAscension": 11.191936111111112,
+      "declination": 55.67411111111111,
+      "angularWidthArcminutes": 3.98,
+      "angularHeightArcminutes": 1.66,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m109",
+      "name": "M109",
+      "type": "galaxy",
+      "magnitude": 9.88,
+      "magnitudeBand": "V",
+      "description": "Galaxy (Sbc) in Ursa Major, catalogued as M109 (NGC 3992).",
+      "constellation": "Ursa Major",
+      "catalogIds": [
+        "M109",
+        "NGC 3992"
+      ],
+      "aliases": [
+        "NGC 3992",
+        "NGC3992"
+      ],
+      "rightAscension": 11.959994444444444,
+      "declination": 53.37452777777778,
+      "angularWidthArcminutes": 8.07,
+      "angularHeightArcminutes": 5.64,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    },
+    {
+      "id": "m110",
+      "name": "M110",
+      "type": "galaxy",
+      "magnitude": 8.15,
+      "magnitudeBand": "V",
+      "description": "Galaxy (E) in Andromeda, catalogued as M110 (NGC 0205).",
+      "constellation": "Andromeda",
+      "catalogIds": [
+        "M110",
+        "NGC 0205"
+      ],
+      "aliases": [
+        "NGC 0205",
+        "NGC0205"
+      ],
+      "rightAscension": 0.6728,
+      "declination": 41.68530555555555,
+      "angularWidthArcminutes": 16.22,
+      "angularHeightArcminutes": 9.59,
+      "angularSizeSource": "OpenNGC",
+      "dataSource": "OpenNGC",
+      "bestViewingAltitude": 30,
+      "lightPollutionSensitivity": 1
+    }
+  ]
+}

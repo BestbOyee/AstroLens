@@ -3,18 +3,15 @@
  *
  * The goal is a complete sphere, not the visible half: stars, segments, and
  * targets are kept across both hemispheres so the observer can look down as
- * well as up. Astronomy is calculated here with `getDeepSkyPosition`;
- * renderers only project the returned altitude/azimuth and decide how
- * sub-horizon content should be dimmed.
+ * well as up. Astronomy is calculated here with `getStarFieldPositions` (one
+ * rotation for the whole merged catalog); renderers only project the returned
+ * altitude/azimuth and decide how sub-horizon content should be dimmed.
  */
 
-import {
-  CATALOG_STARS,
-  CONSTELLATIONS,
-  type CatalogStar,
-  type Constellation,
-} from "@/data/stars";
-import { getDeepSkyPosition } from "@/lib/astronomy";
+import { type CatalogStar, type Constellation } from "@/data/stars";
+import { CONSTELLATIONS } from "@/lib/constellationLines";
+import { STAR_CATALOG } from "@/lib/starCatalog";
+import { getStarFieldPositions } from "@/lib/starField";
 import type { ObserverLocation, SkyPosition } from "@/types/astronomy";
 
 export interface SkyStar extends CatalogStar, SkyPosition {}
@@ -31,6 +28,13 @@ export interface SkyTarget {
   magnitude?: number;
   /** True when the measured horizon reaches this object's altitude. */
   blocked?: boolean;
+  /** Catalog identifiers or designations, for search results and details. */
+  subtitle?: string;
+  /** Star entries only: the merged catalog record, shared not copied. */
+  star?: CatalogStar;
+  /** Precomputed search keys for the merged star catalog. */
+  searchName?: string;
+  searchText?: string;
   /** Planets only: apparent diameter in arcseconds at this instant. */
   angularDiameterArcsec?: number;
   /** Planets only: illuminated fraction, 0–1. */
@@ -73,7 +77,7 @@ export function buildSkyScene({
   location,
   date,
   targets = [],
-  stars = CATALOG_STARS,
+  stars = STAR_CATALOG,
   constellations = CONSTELLATIONS,
 }: BuildSkySceneOptions): SkyScene {
   if (!Number.isFinite(date.getTime())) {
@@ -89,23 +93,22 @@ export function buildSkyScene({
     throw new Error("Scene location must be a valid latitude and longitude.");
   }
 
+  // One rotation for the whole field: building it per star would mean
+  // thousands of sidereal-time and precession calculations per refresh.
+  const positions = getStarFieldPositions(stars, location, date);
   const visibleStars: SkyStar[] = [];
 
-  for (const star of stars) {
-    const position = getDeepSkyPosition(
-      star.rightAscension,
-      star.declination,
-      location,
-      date,
-    );
+  stars.forEach((star, index) => {
+    const position = positions[index];
 
     if (
+      position &&
       Number.isFinite(position.altitude) &&
       Number.isFinite(position.azimuth)
     ) {
       visibleStars.push({ ...star, ...position });
     }
-  }
+  });
 
   const visibleByName = new Map(
     visibleStars.map((star) => [star.name, star]),
@@ -118,7 +121,9 @@ export function buildSkyScene({
       const from = visibleByName.get(constellation.stars[index]);
       const to = visibleByName.get(constellation.stars[index + 1]);
 
-      if (from && to) {
+      // Joined polylines repeat an endpoint; a zero-length segment would
+      // add geometry without drawing anything.
+      if (from && to && from !== to) {
         constellationSegments.push({
           constellation: constellation.name,
           from,
