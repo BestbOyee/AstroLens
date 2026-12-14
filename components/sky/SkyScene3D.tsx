@@ -112,6 +112,11 @@ interface SkyScene3DProps extends CameraOrientationProps {
   showGround: boolean;
   showCardinals: boolean;
   showZenith: boolean;
+  /**
+   * Angular diameter of the active eyepiece field, or null to hide the ring.
+   * The ring is a visual aid for the equipment's field, not the camera zoom.
+   */
+  equipmentFieldDegrees?: number | null;
   starBrightnessScale: number;
   starSizeScale: number;
   starColor: boolean;
@@ -358,6 +363,65 @@ function EquatorialGrid({
         depthWrite={false}
       />
     </lineSegments>
+  );
+}
+
+/**
+ * The eyepiece's true field drawn around the current view direction.
+ *
+ * The circle is built from the equipment's angular diameter in the camera's
+ * own frame, so it stays aligned with the sky and is not a zoom indicator. The
+ * dome can be zoomed narrower than this circle; part of it then lies off screen,
+ * which is the honest result of looking through a wider field than the view.
+ */
+function EquipmentFieldRing({ degrees }: { degrees: number }) {
+  const camera = useThree((state) => state.camera);
+  const ringRef = useRef<THREE.LineLoop>(null);
+  const halfAngle = Math.max(
+    0.0005,
+    Math.min(85, degrees / 2) * (Math.PI / 180),
+  );
+
+  const positions = useMemo(() => {
+    const segments = 180;
+    const points = new Float32Array((segments + 1) * 3);
+    const radius = SKY_DOME_RADIUS * 0.985;
+
+    for (let index = 0; index <= segments; index += 1) {
+      const phi = (index / segments) * Math.PI * 2;
+      const offset = index * 3;
+
+      points[offset] = Math.sin(halfAngle) * Math.cos(phi) * radius;
+      points[offset + 1] = Math.sin(halfAngle) * Math.sin(phi) * radius;
+      points[offset + 2] = -Math.cos(halfAngle) * radius;
+    }
+
+    return points;
+  }, [halfAngle]);
+
+  // The ring lives in the camera's orientation, so moving the camera moves the
+  // circle with the sky instead of leaving it in a fixed place.
+  useFrame(() => {
+    const ring = ringRef.current;
+    if (!ring) return;
+
+    ring.quaternion.copy(camera.quaternion);
+    ring.position.copy(camera.position);
+  });
+
+  return (
+    <lineLoop ref={ringRef} renderOrder={4} frustumCulled={false}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial
+        color="#e8c479"
+        transparent
+        opacity={0.5}
+        depthTest={false}
+        depthWrite={false}
+      />
+    </lineLoop>
   );
 }
 
@@ -2321,6 +2385,7 @@ export default function SkyScene3D({
   showGround,
   showCardinals,
   showZenith,
+  equipmentFieldDegrees,
   starBrightnessScale,
   starSizeScale,
   starColor,
@@ -2340,6 +2405,9 @@ export default function SkyScene3D({
         motion={motion}
         motionSmoothing={motionSmoothing}
       />
+      {equipmentFieldDegrees ? (
+        <EquipmentFieldRing degrees={equipmentFieldDegrees} />
+      ) : null}
       <SkyDome />
       {showGround && <GroundVeil />}
       {showGrid && <SkyGrid fov={fov} />}

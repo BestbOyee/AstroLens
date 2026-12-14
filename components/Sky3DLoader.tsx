@@ -8,6 +8,12 @@ import {
   getWebGLSupportServerSnapshot,
   subscribeWebGLSupport,
 } from "@/lib/webgl";
+import type { ObservingGear } from "@/lib/equipmentGear";
+import type {
+  HorizonCoverage,
+  LocalHorizonAssessment,
+  ObstructionCrossings,
+} from "@/lib/horizonVisibility";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import type {
@@ -65,6 +71,10 @@ export default function Sky3DLoader({
   selectedTargetId,
   onSelectTarget,
   onOpenPlanet,
+  gear,
+  horizonCoverage,
+  selectedHorizon,
+  selectedCrossings,
 }: {
   previewTime: Date;
   stars: SkyStar[];
@@ -78,6 +88,14 @@ export default function Sky3DLoader({
   selectedTargetId: string | null;
   onSelectTarget: (id: string | null) => void;
   onOpenPlanet?: (id: string) => void;
+  /** Active saved setup, or null when the representative profiles apply. */
+  gear?: ObservingGear | null;
+  /** Coverage of the stored profile, from the shared horizon sampler. */
+  horizonCoverage?: HorizonCoverage | null;
+  /** Selected target's local horizon, computed by the route. */
+  selectedHorizon?: LocalHorizonAssessment | null;
+  /** Sampled clearing times when the selected target is blocked. */
+  selectedCrossings?: ObstructionCrossings | null;
 }) {
   const support = useSyncExternalStore(
     subscribeWebGLSupport,
@@ -110,6 +128,10 @@ export default function Sky3DLoader({
       selectedTargetId={selectedTargetId}
       onSelectTarget={onSelectTarget}
       onOpenPlanet={onOpenPlanet}
+      gear={gear}
+      horizonCoverage={horizonCoverage}
+      selectedHorizon={selectedHorizon}
+      selectedCrossings={selectedCrossings}
     />
   );
 }

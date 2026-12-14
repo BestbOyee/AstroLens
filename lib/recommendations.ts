@@ -6,7 +6,15 @@ import {
   getCatalogPositions,
 } from "@/lib/catalogPositions";
 import { assessEquipment, type EquipmentAssessment } from "@/lib/equipment";
+import type { ObservingGear } from "@/lib/equipmentGear";
 import { getHorizonAltitude } from "@/lib/horizon";
+import {
+  assessLocalHorizon,
+  getLocalVisibilityLabel,
+  summarizeHorizonCoverage,
+  type HorizonCoverage,
+  type LocalVisibilityState,
+} from "@/lib/horizonVisibility";
 import {
   assessWeather,
   getMoonConditions,
@@ -63,6 +71,11 @@ export interface RecommendationOptions {
   weather?: WeatherInput | null;
   telescope?: Telescope | null;
   eyepiece?: Eyepiece | null;
+  /**
+   * The active saved setup. When present its real specifications drive the
+   * equipment assessment; the representative profiles are the fallback.
+   */
+  gear?: ObservingGear | null;
 }
 
 export interface ObservingReport {
@@ -72,6 +85,12 @@ export interface ObservingReport {
     moon: MoonConditions;
     weather: WeatherAssessment;
   };
+  /**
+   * How much of the stored horizon profile is measured or interpolated.
+   * Computed from the same sampler the engine uses; never assumes a missing
+   * scan is open sky without saying so.
+   */
+  horizonCoverage: HorizonCoverage;
 }
 
 export function getVisibilityProfile(
@@ -222,10 +241,14 @@ export function evaluateObservingReport(
   const weather = assessWeather(options.weather);
   const telescope = options.telescope ?? null;
   const eyepiece = options.eyepiece ?? null;
+  const horizonCoverage = summarizeHorizonCoverage(horizon);
 
   const recommendations = positionedObjects.map((object) => {
     const { altitude, azimuth } = object.position;
-    const obstructionAltitude = getHorizonAltitude(azimuth, horizon);
+    // One shared local-horizon assessment decides blocking, the explanation,
+    // the confidence label, and the dome card. Nothing recomputes it.
+    const localHorizon = assessLocalHorizon(azimuth, altitude, horizon);
+    const obstructionAltitude = localHorizon.obstructionAltitude;
     const profile = getVisibilityProfile(object);
     const moonInterference = getMoonInterference(
       moon,
@@ -236,11 +259,13 @@ export function evaluateObservingReport(
       object,
       telescope,
       eyepiece,
+      gear: options.gear ?? null,
     });
     const assessment = assessTarget({
       object,
       altitude,
       obstructionAltitude,
+      localHorizon,
       profile,
       bortleClass,
       sun,
@@ -276,6 +301,7 @@ export function evaluateObservingReport(
   return {
     recommendations,
     conditions: { sun, moon, weather },
+    horizonCoverage,
   };
 }
 
@@ -343,3 +369,5 @@ export function getVisibilityStatusLabel(
 
   return "Favorable";
 }
+
+export { getLocalVisibilityLabel, type LocalVisibilityState };

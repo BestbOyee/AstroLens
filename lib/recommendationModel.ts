@@ -1,3 +1,9 @@
+import {
+  assessLocalHorizonFromValues,
+  classifyLocalVisibility,
+  type LocalHorizonAssessment,
+  type LocalVisibilityState,
+} from "@/lib/horizonVisibility";
 import { getLightPollutionFactor } from "@/lib/lightPollution";
 import {
   getAirmass,
@@ -56,6 +62,15 @@ export interface ScoreContribution {
 
 export interface TargetAssessment {
   visibilityStatus: VisibilityStatus;
+  /**
+   * Local obstruction view of the same geometry: below the mathematical
+   * horizon, blocked by the stored horizon profile, marginal near the
+   * obstruction edge, or clear of it. `visibilityStatus` also folds in the
+   * object type's preferred minimum altitude.
+   */
+  localVisibility: LocalVisibilityState;
+  /** Shared local-horizon assessment used for copy and confidence. */
+  horizon: LocalHorizonAssessment;
   observable: boolean;
   score: number;
   rating: RecommendationRating;
@@ -117,6 +132,12 @@ export interface AssessTargetInput {
   object: AstronomicalObject;
   altitude: number;
   obstructionAltitude: number;
+  /**
+   * Local horizon assessment from `assessLocalHorizon`. When omitted, the
+   * model derives an equivalent one from `obstructionAltitude` alone so
+   * direct callers and legacy diagnostics keep working.
+   */
+  localHorizon?: LocalHorizonAssessment;
   profile: VisibilityProfile;
   bortleClass: number;
   sun: SunConditions;
@@ -129,10 +150,30 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function blockedLimitation(
+  obstructionAltitude: number,
+  localHorizon: LocalHorizonAssessment,
+): string {
+  const value = obstructionAltitude.toFixed(1);
+
+  if (localHorizon.source === "bounded") {
+    return `A gap wider than 45° in the horizon profile is bounded at ${value}° in the ${localHorizon.direction} direction and blocks the object.`;
+  }
+  if (localHorizon.source === "interpolated") {
+    return `The horizon profile reaches ${value}° in the ${localHorizon.direction} direction (interpolated between measurements) and blocks the object.`;
+  }
+  if (localHorizon.source === "constant") {
+    return `The horizon profile reaches ${value}° in this direction and blocks the object.`;
+  }
+
+  return `The measured horizon reaches ${value}° in the ${localHorizon.direction} direction and blocks the object.`;
+}
+
 function getGeometricAssessment(
   altitude: number,
   obstructionAltitude: number,
   minimumUsefulAltitude: number,
+  localHorizon: LocalHorizonAssessment,
 ): {
   status: VisibilityStatus;
   factor: number;
@@ -156,29 +197,41 @@ function getGeometricAssessment(
       factor: 0,
       clearance: altitude - obstructionAltitude,
       positives: [],
-      limitations: [
-        `The measured horizon reaches ${obstructionAltitude.toFixed(1)}° in this direction and blocks the object.`,
-      ],
+      limitations: [blockedLimitation(obstructionAltitude, localHorizon)],
     };
   }
 
   const clearance = altitude - obstructionAltitude;
-  const tooLow = clearance < 5 || altitude < minimumUsefulAltitude;
+  const state = classifyLocalVisibility(
+    altitude,
+    obstructionAltitude,
+    localHorizon.source,
+  );
+  // Clearance under the shared margin is "too close to the edge", whether or
+  // not the object type's preferred minimum also applies.
+  const nearObstruction = state === "marginal";
+  const tooLow = nearObstruction || altitude < minimumUsefulAltitude;
   const positives: string[] = [];
   const limitations: string[] = [];
 
-  if (obstructionAltitude > 0) {
+  if (!localHorizon.hasHorizonData) {
     positives.push(
-      `Clears the measured horizon by ${clearance.toFixed(1)}°.`,
+      `Visible: ${altitude.toFixed(1)}° above the mathematical horizon in the ${localHorizon.direction} direction; no horizon scan is saved, so a clear horizon is assumed.`,
+    );
+  } else if (obstructionAltitude > 0) {
+    positives.push(
+      `Visible: ${clearance.toFixed(1)}° above your local horizon (${obstructionAltitude.toFixed(1)}° in the ${localHorizon.direction} direction).`,
     );
   } else {
-    positives.push("Above the mathematical horizon.");
+    positives.push(
+      `Above the mathematical horizon, with no recorded obstruction in the ${localHorizon.direction} direction.`,
+    );
   }
 
   if (tooLow) {
-    if (clearance < 5) {
+    if (nearObstruction) {
       limitations.push(
-        `Only ${clearance.toFixed(1)}° above the obstruction; nearby trees, buildings, or haze may still interfere.`,
+        `Only ${clearance.toFixed(1)}° above the obstruction in the ${localHorizon.direction} direction; too close to the local obstruction boundary for a reliable view, since nearby trees, buildings, or haze may still interfere.`,
       );
     }
     if (altitude < minimumUsefulAltitude) {
@@ -295,6 +348,7 @@ export function assessTarget({
   object,
   altitude,
   obstructionAltitude,
+  localHorizon: providedLocalHorizon,
   profile,
   bortleClass,
   sun,
@@ -303,10 +357,14 @@ export function assessTarget({
   equipment,
 }: AssessTargetInput): TargetAssessment {
   const surfaceBrightness = getMeanSurfaceBrightness(object);
+  const localHorizon =
+    providedLocalHorizon ??
+    assessLocalHorizonFromValues(altitude, obstructionAltitude);
   const geometric = getGeometricAssessment(
     altitude,
     obstructionAltitude,
     profile.minimumUsefulAltitude,
+    localHorizon,
   );
   const airmass = getAirmass(altitude);
   // Sky brightness and airmass both cost contrast, and a faint, diffuse object
@@ -442,6 +500,7 @@ export function assessTarget({
     rating,
     status: geometric.status,
     obstructionAltitude,
+    localHorizon,
     positives,
     limitations,
     safetyWarning,
@@ -449,6 +508,8 @@ export function assessTarget({
 
   return {
     visibilityStatus: geometric.status,
+    localVisibility: localHorizon.state,
+    horizon: localHorizon,
     observable:
       geometric.status !== "below-horizon" &&
       geometric.status !== "blocked" &&
@@ -478,6 +539,7 @@ function getExplanation({
   rating,
   status,
   obstructionAltitude,
+  localHorizon,
   positives,
   limitations,
   safetyWarning,
@@ -486,6 +548,7 @@ function getExplanation({
   rating: RecommendationRating;
   status: VisibilityStatus;
   obstructionAltitude: number;
+  localHorizon: LocalHorizonAssessment;
   positives: string[];
   limitations: string[];
   safetyWarning: string | null;
@@ -499,7 +562,7 @@ function getExplanation({
   }
 
   if (status === "blocked") {
-    return `${object.name} is behind your measured horizon obstruction at ${obstructionAltitude.toFixed(1)}° and cannot be observed now.`;
+    return `${object.name} is blocked by your local horizon in the ${localHorizon.direction} direction (${obstructionAltitude.toFixed(1)}° obstruction) and cannot be observed now.`;
   }
 
   const ratingLabel =

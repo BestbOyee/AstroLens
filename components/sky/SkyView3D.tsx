@@ -14,6 +14,14 @@ import { astronomicalObjects } from "@/data/objects";
 import { CONSTELLATIONS } from "@/lib/constellationLines";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { buildConstellationLabels } from "@/lib/constellationLabels";
+import type { ObservingGear } from "@/lib/equipmentGear";
+import {
+  describeObstructionCrossings,
+  getLocalVisibilityLabel,
+  type HorizonCoverage,
+  type LocalHorizonAssessment,
+  type ObstructionCrossings,
+} from "@/lib/horizonVisibility";
 import type { HorizonSilhouette } from "@/lib/skyHorizonSilhouette";
 import type { SkyTargetPath } from "@/lib/skyTargetPath";
 import {
@@ -202,6 +210,10 @@ export default function SkyView3D({
   selectedTargetId,
   onSelectTarget,
   onOpenPlanet,
+  gear = null,
+  horizonCoverage = null,
+  selectedHorizon = null,
+  selectedCrossings = null,
 }: {
   previewTime: Date;
   stars: SkyStar[];
@@ -217,6 +229,14 @@ export default function SkyView3D({
   onSelectTarget: (id: string | null) => void;
   /** Opens the planet sheet on the Sky route; the 3D card cannot own it. */
   onOpenPlanet?: (id: string) => void;
+  /** Active saved setup; its field is an overlay, not the camera zoom. */
+  gear?: ObservingGear | null;
+  /** Coverage of the stored profile, from the shared horizon sampler. */
+  horizonCoverage?: HorizonCoverage | null;
+  /** Selected target's local horizon, computed by the route. */
+  selectedHorizon?: LocalHorizonAssessment | null;
+  /** Sampled clearing times when the selected target is blocked. */
+  selectedCrossings?: ObstructionCrossings | null;
 }) {
   const { location, horizon, preferences, updatePreferences } =
     useObservatory();
@@ -318,6 +338,14 @@ export default function SkyView3D({
   const showCardinals = planetarium.showCardinalDirections;
   const showZenith = planetarium.showZenith;
 
+  // The equipment field is a separate overlay from the camera's own zoom, so
+  // it has its own toggle and is never fed back into `fov`.
+  const [showEquipmentField, setShowEquipmentField] = useState(false);
+  const equipmentFieldDegrees = gear?.visual?.trueFieldDegrees ?? null;
+  const equipmentFieldVisible = showEquipmentField && !!equipmentFieldDegrees;
+  const equipmentFieldWiderThanView =
+    equipmentFieldDegrees !== null && equipmentFieldDegrees > fov;
+
   const setPlanetarium = <K extends keyof typeof planetarium>(
     key: K,
     value: (typeof planetarium)[K],
@@ -394,7 +422,12 @@ export default function SkyView3D({
     [targets, selectedTargetId, planetarium.objectVisibility],
   );
 
-  const blockedCount = visibleTargets.filter((target) => target.blocked).length;
+  // `blocked` also covers objects below the mathematical horizon; the legend
+  // counts only real local obstructions so it matches the recommendation
+  // engine's "blocked by horizon" state.
+  const blockedCount = visibleTargets.filter(
+    (target) => target.blocked && target.altitude > 0,
+  ).length;
 
   /**
    * Only the render limit changes: the catalog and search keep every star. A
@@ -437,6 +470,16 @@ export default function SkyView3D({
 
   const selectedPlanetId =
     selectedTarget?.phaseFraction !== undefined ? selectedTarget.id : null;
+
+  // Does the selected object fit the active eyepiece's field? Only answered
+  // when both the field and the object's size are known.
+  const selectedFieldFit =
+    equipmentFieldDegrees !== null &&
+    selectedObject?.angularWidthArcminutes !== undefined
+      ? (selectedObject.angularWidthArcminutes / 60) /
+          equipmentFieldDegrees <=
+        0.95
+      : null;
 
   const constellationLabels = useMemo(
     () =>
@@ -872,6 +915,9 @@ export default function SkyView3D({
             showConstellationNames={showConstellationNames}
             showCardinals={showCardinals}
             showZenith={showZenith}
+            equipmentFieldDegrees={
+              equipmentFieldVisible ? equipmentFieldDegrees : null
+            }
             starBrightnessScale={planetarium.starBrightness}
             starSizeScale={planetarium.starSize}
             starColor={planetarium.starColor}
@@ -1028,9 +1074,33 @@ export default function SkyView3D({
               </details>
             )}
 
+            {selectedHorizon && (
+              <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
+                <span
+                  className={`font-medium ${
+                    selectedHorizon.state === "clear"
+                      ? "text-observatory-clear"
+                      : selectedHorizon.state === "marginal"
+                        ? "text-amber-300"
+                        : "text-observatory-blocked"
+                  }`}
+                >
+                  {getLocalVisibilityLabel(selectedHorizon.state)}
+                </span>
+                {" · "}
+                {selectedHorizon.summary}
+              </p>
+            )}
+
             {pathDescription && (
               <p className="mt-2 text-[11px] leading-4 text-observatory-muted">
                 {pathDescription}
+              </p>
+            )}
+
+            {selectedCrossings && (
+              <p className="mt-1 text-[11px] leading-4 text-observatory-muted">
+                {describeObstructionCrossings(selectedCrossings, previewTime)}
               </p>
             )}
 
@@ -1112,6 +1182,53 @@ export default function SkyView3D({
               </dl>
             )}
 
+            {selectedObject && gear?.visual && (
+              <div className="mt-2 rounded-md border border-observatory-line/70 bg-observatory-900/60 p-2">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-observatory-muted">
+                  With {gear.configurationName}
+                </p>
+                <dl className="mt-1 grid grid-cols-3 gap-1.5 text-[11px]">
+                  <div>
+                    <dt className="text-observatory-muted">Mag.</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {gear.visual.magnification !== null
+                        ? `${gear.visual.magnification.toFixed(0)}×`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-observatory-muted">Field</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {gear.visual.trueFieldDegrees !== null
+                        ? `${gear.visual.trueFieldDegrees.toFixed(2)}°`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-observatory-muted">Exit pupil</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">
+                      {gear.visual.exitPupilMm !== null
+                        ? `${gear.visual.exitPupilMm.toFixed(1)} mm`
+                        : "—"}
+                    </dd>
+                  </div>
+                </dl>
+                {selectedFieldFit !== null && (
+                  <p
+                    className={`mt-1 text-[10px] leading-4 ${selectedFieldFit ? "text-observatory-muted" : "text-amber-300"}`}
+                  >
+                    {selectedFieldFit
+                      ? "The object fits in this field."
+                      : "The object is larger than this field; a lower-power eyepiece would show all of it."}
+                  </p>
+                )}
+                <p className="mt-1 text-[10px] leading-4 text-observatory-muted">
+                  Field is approximate and comes from the eyepiece specifications;
+                  it is not the dome zoom.
+                </p>
+              </div>
+            )}
+
             {selectedTarget.score !== undefined && (
               <p className="mt-2 text-[10px] leading-4 text-observatory-muted">
                 Observing index {selectedTarget.score.toFixed(0)}/100 — a
@@ -1188,6 +1305,19 @@ export default function SkyView3D({
                 {sensorCamera ? "motion" : "manual"}
               </span>
             </p>
+            {equipmentFieldVisible && equipmentFieldDegrees !== null && (
+              <p className="mt-1 max-w-56 text-[10px] leading-4 text-observatory-muted">
+                <span className="text-observatory-gold">
+                  Eyepiece field {equipmentFieldDegrees.toFixed(2)}°
+                </span>
+                {gear?.visual?.magnification
+                  ? ` · ${gear.visual.magnification.toFixed(0)}×`
+                  : ""}
+                {equipmentFieldWiderThanView
+                  ? " · wider than this view; zoom out to see the whole circle"
+                  : ""}
+              </p>
+            )}
           </div>
         </div>
 
@@ -1277,6 +1407,21 @@ export default function SkyView3D({
           >
             Eq. grid
           </button>
+          {equipmentFieldDegrees !== null && (
+            <button
+              type="button"
+              onClick={() => setShowEquipmentField((current) => !current)}
+              aria-pressed={equipmentFieldVisible}
+              title="Draw the active eyepiece's true field around the view centre. This is the equipment field, not the dome zoom."
+              className={`min-h-11 rounded-md border px-2.5 py-2 text-[11px] font-medium ${
+                equipmentFieldVisible
+                  ? "border-observatory-gold/55 bg-observatory-gold/10 text-observatory-gold"
+                  : "border-observatory-line bg-observatory-900 text-observatory-muted hover:border-observatory-accent/60 hover:text-observatory-text"
+              }`}
+            >
+              Field
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -1451,6 +1596,10 @@ export default function SkyView3D({
           )}
           <span>Marker shape identifies object type; tap a marker or star for details</span>
         </div>
+
+        {horizonCoverage && horizonCoverage.level !== "surveyed" && (
+          <p>{horizonCoverage.summary}</p>
+        )}
 
         {horizon.points.length === 0 ? (
           <p>

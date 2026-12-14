@@ -167,6 +167,19 @@ export default function Home() {
         )}
       </div>
 
+      {report && report.horizonCoverage.level !== "surveyed" && (
+        <p className="text-[11px] leading-5 text-observatory-muted">
+          {report.horizonCoverage.summary}{" "}
+          <Link
+            href="/settings#horizon"
+            className="font-medium text-observatory-gold underline underline-offset-2"
+          >
+            Measure your horizon
+          </Link>
+          .
+        </p>
+      )}
+
       <section className="space-y-2">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Best now</h2>

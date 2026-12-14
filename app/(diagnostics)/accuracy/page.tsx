@@ -17,6 +17,7 @@ import {
   type AccuracyDatasetEntry,
   type BoundaryAccuracy,
 } from "@/lib/horizonAccuracy";
+import { useAccuracyAnnotations } from "@/hooks/useAccuracyAnnotations";
 import type {
   SkylineBoundaryPoint,
   SkylineCandidate,
@@ -154,13 +155,26 @@ export default function AccuracyPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [dataset, setDataset] = useState<AccuracyDataset | null>(null);
   const [datasetError, setDatasetError] = useState<string | null>(null);
-  const [annotations, setAnnotations] = useState<
-    Record<string, SkylineBoundaryPoint[] | null>
-  >({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [results, setResults] = useState<EntryResult[]>([]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+
+  const stored = useAccuracyAnnotations();
+
+  // Stored work wins over the dataset file, and a stored null is a tombstone
+  // for an annotation the observer cleared.
+  const annotations: Record<string, SkylineBoundaryPoint[] | null> =
+    Object.fromEntries(
+      (dataset?.entries ?? []).map((entry) => [
+        entry.id,
+        entry.id in stored.annotations
+          ? stored.annotations[entry.id]
+          : entry.annotation,
+      ]),
+    );
+  const storedCount = Object.keys(stored.annotations).length;
 
   useEffect(() => {
     let cancelled = false;
@@ -176,14 +190,8 @@ export default function AccuracyPage() {
         if (cancelled) return;
 
         const parsed = parseAccuracyDataset(json);
-        const next: Record<string, SkylineBoundaryPoint[] | null> = {};
-
-        parsed.entries.forEach((entry) => {
-          next[entry.id] = entry.annotation;
-        });
 
         setDataset(parsed);
-        setAnnotations(next);
         setSelectedId(parsed.entries[0]?.id ?? null);
       })
       .catch((error: unknown) => {
@@ -275,13 +283,13 @@ export default function AccuracyPage() {
       return;
     }
 
-    setAnnotations((previous) => ({
-      ...previous,
-      [selectedId]: insertPoint(previous[selectedId] ?? [], {
+    stored.save(
+      selectedId,
+      insertPoint(annotations[selectedId] ?? [], {
         xPercent: Math.round(xPercent * 10) / 10,
         yPercent: Math.round(yPercent * 10) / 10,
       }),
-    }));
+    );
   }
 
   async function runBenchmark() {
@@ -326,6 +334,32 @@ export default function AccuracyPage() {
 
     setProgress(null);
     setRunning(false);
+  }
+
+  /**
+   * Import the annotations from an exported dataset file. Entries that already
+   * have stored work are kept, so an old export never overwrites newer labels.
+   */
+  async function importDataset(file: File) {
+    try {
+      const parsed = parseAccuracyDataset(JSON.parse(await file.text()));
+      const imported: Record<string, SkylineBoundaryPoint[] | null> = {};
+
+      parsed.entries.forEach((entry) => {
+        if (entry.annotation) imported[entry.id] = entry.annotation;
+      });
+
+      const { added } = stored.importAll(imported);
+      setImportNotice(
+        added === 0
+          ? "No new annotations in that file; stored entries are kept."
+          : `Imported ${added} annotation${added === 1 ? "" : "s"}.`,
+      );
+    } catch (error) {
+      setImportNotice(
+        `Import failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   function downloadDataset() {
@@ -412,13 +446,9 @@ export default function AccuracyPage() {
               type="button"
               onClick={() => {
                 if (!selectedId) return;
-                setAnnotations((previous) => {
-                  const points = previous[selectedId] ?? [];
-                  return {
-                    ...previous,
-                    [selectedId]: points.slice(0, -1),
-                  };
-                });
+                const points = (annotations[selectedId] ?? []).slice(0, -1);
+                if (points.length === 0) stored.clear(selectedId);
+                else stored.save(selectedId, points);
               }}
               className="min-h-9 rounded-lg border px-3 py-1.5 text-sm"
             >
@@ -428,10 +458,7 @@ export default function AccuracyPage() {
               type="button"
               onClick={() => {
                 if (!selectedId) return;
-                setAnnotations((previous) => ({
-                  ...previous,
-                  [selectedId]: null,
-                }));
+                stored.clear(selectedId);
               }}
               className="min-h-9 rounded-lg border px-3 py-1.5 text-sm"
             >
@@ -444,7 +471,44 @@ export default function AccuracyPage() {
             >
               Export dataset JSON
             </button>
+            <label className="min-h-9 cursor-pointer rounded-lg border border-blue-400 px-3 py-1.5 text-sm text-blue-700 dark:text-blue-300">
+              Import annotations
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void importDataset(file);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                stored.clearAll();
+                setImportNotice("Saved annotations cleared in this browser.");
+              }}
+              className="min-h-9 rounded-lg border px-3 py-1.5 text-sm"
+            >
+              Reset saved
+            </button>
           </div>
+
+          <p className="text-xs text-gray-600 dark:text-gray-300">
+            Annotations are saved in this browser for the current dataset, so a
+            reload keeps your work. Export the dataset and commit it to make the
+            labels reproducible for everyone else.
+            {storedCount > 0
+              ? ` ${storedCount} ${storedCount === 1 ? "entry is" : "entries are"} stored locally.`
+              : ""}
+          </p>
+          {importNotice && (
+            <p role="status" className="text-xs text-blue-700 dark:text-blue-300">
+              {importNotice}
+            </p>
+          )}
 
           <p className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
             {selectedAnnotation?.length ?? 0} points

@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated accuracy annotation grids (scripts/accuracy-grid.mjs)
+public/test-images/grid/

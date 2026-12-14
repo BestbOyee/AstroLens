@@ -1,6 +1,6 @@
 import { getPositionedCatalogObject } from "@/lib/catalogPositions";
 import { assessEquipment } from "@/lib/equipment";
-import { getHorizonAltitude } from "@/lib/horizon";
+import { assessLocalHorizon } from "@/lib/horizonVisibility";
 import {
   assessWeather,
   getMoonConditions,
@@ -365,7 +365,7 @@ export function buildSessionPlan(
 
   const targets: SessionTarget[] = objects.map((object) => {
     const profile = getVisibilityProfile(object);
-    const equipment = assessEquipment({ object, telescope, eyepiece });
+    const equipment = assessEquipment({ object, telescope, eyepiece, gear: options.gear ?? null });
     const samples: SessionSample[] = [];
 
     for (let index = 0; index < times.length; index += 1) {
@@ -385,12 +385,14 @@ export function buildSessionPlan(
       }
 
       const { altitude, azimuth } = positioned.position;
-      const obstructionAltitude = getHorizonAltitude(azimuth, horizon);
+      const localHorizon = assessLocalHorizon(azimuth, altitude, horizon);
+      const obstructionAltitude = localHorizon.obstructionAltitude;
       const sun = sunByIndex[index];
       const assessment = assessTarget({
         object,
         altitude,
         obstructionAltitude,
+        localHorizon,
         profile,
         bortleClass,
         sun,

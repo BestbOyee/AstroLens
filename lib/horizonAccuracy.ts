@@ -340,7 +340,12 @@ function isFinitePercent(value: unknown): value is number {
   );
 }
 
-function parseAnnotation(
+/**
+ * Validate a manually annotated boundary: at least two points, each percentage
+ * in 0-100, sorted by strictly increasing x. Shared by the dataset parser and
+ * the browser's stored annotations so both enforce the same rule.
+ */
+export function parseBoundaryPoints(
   value: unknown,
   path: string,
 ): SkylineBoundaryPoint[] | null {
@@ -461,7 +466,7 @@ export function parseAccuracyDataset(value: unknown): AccuracyDataset {
       id: entry.id,
       file: entry.file,
       condition: entry.condition as HorizonCondition,
-      annotation: parseAnnotation(entry.annotation, `${path}.annotation`),
+      annotation: parseBoundaryPoints(entry.annotation, `${path}.annotation`),
       ...(referenceAltitudeDegrees === undefined
         ? {}
         : { referenceAltitudeDegrees }),

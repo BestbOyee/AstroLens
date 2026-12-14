@@ -4,6 +4,12 @@ import DisclosureChevron from "@/components/DisclosureChevron";
 import type { ObservingWindow } from "@/lib/observingWindows";
 import SaveTargetButton from "@/components/recommendations/SaveTargetButton";
 import {
+  describeObstructionCrossings,
+  getLocalVisibilityLabel,
+  type HorizonVisibilityConfidence,
+  type ObstructionCrossings,
+} from "@/lib/horizonVisibility";
+import {
   getRecommendationRatingLabel,
   getVisibilityStatusLabel,
   type ObservingRecommendation,
@@ -70,6 +76,22 @@ function statusTone(status: ObservingRecommendation["visibilityStatus"]): string
   return "border-observatory-blocked/40 bg-observatory-blocked/10 text-observatory-blocked";
 }
 
+function horizonTone(
+  state: ObservingRecommendation["localVisibility"],
+): string {
+  if (state === "clear") return "text-emerald-700 dark:text-emerald-300";
+  if (state === "marginal") return "text-amber-700 dark:text-amber-300";
+
+  return "text-observatory-blocked";
+}
+
+const CONFIDENCE_LABELS: Record<HorizonVisibilityConfidence, string> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+  unknown: "Unknown",
+};
+
 function CategoryScore({
   label,
   value,
@@ -112,6 +134,7 @@ export function RecommendationCard({
   recommendation,
   rank,
   window,
+  crossings = null,
   referenceTime,
   referenceIsNow = true,
   saved = false,
@@ -121,6 +144,8 @@ export function RecommendationCard({
   rank?: number;
   /** Best sampled window from `buildObservingWindows`, when available. */
   window?: ObservingWindow | null;
+  /** Sampled local-obstruction crossing times for a blocked target. */
+  crossings?: ObstructionCrossings | null;
   /** The time the window was computed from, for day labels and "now". */
   referenceTime?: Date;
   /** False when the dashboard is previewing a later time, not the clock. */
@@ -180,44 +205,19 @@ export function RecommendationCard({
         />
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div>
-          <p className="text-[11px] text-observatory-muted">
-            Altitude
-          </p>
-          <p className="mt-0.5 font-semibold tabular-nums">
-            {object.position.altitude.toFixed(1)}°
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] text-observatory-muted">
-            Azimuth
-          </p>
-          <p className="mt-0.5 font-semibold tabular-nums">
-            {object.position.azimuth.toFixed(1)}°
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] text-observatory-muted">
-            Motion
-          </p>
-          <p className="mt-0.5 font-semibold capitalize">
-            {recommendation.motion === "near-transit"
-              ? "Near transit"
-              : recommendation.motion}
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] text-observatory-muted">
-            Next transit
-          </p>
-          <p className="mt-0.5 font-semibold tabular-nums">
-            {transit
-              ? `${formatTime(transit.time)} · ${formatDuration(transit.minutesAway)}`
-              : "—"}
-          </p>
-        </div>
-      </div>
+      <p className="mt-3 text-xs leading-5 text-observatory-muted">
+        <span className={`font-semibold ${horizonTone(recommendation.localVisibility)}`}>
+          {getLocalVisibilityLabel(recommendation.localVisibility)}
+        </span>
+        {" · "}
+        {recommendation.horizon.summary}
+      </p>
+
+      {crossings && referenceTime && (
+        <p className="mt-1 text-xs leading-5 text-observatory-muted">
+          {describeObstructionCrossings(crossings, referenceTime)}
+        </p>
+      )}
 
       {window && referenceTime && (
         <p className="mt-3 text-xs leading-5 text-observatory-muted">
@@ -227,20 +227,6 @@ export function RecommendationCard({
           {window.peakAltitude.toFixed(0)}° at{" "}
           {formatWindowTime(window.peakTime, referenceTime)}
           {formatPeakCloud(window)}
-        </p>
-      )}
-
-      {recommendation.mainLimitation && (
-        <p className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-200">
-          <span className="font-semibold">Main limitation: </span>
-          {recommendation.mainLimitation}
-        </p>
-      )}
-
-      {equipment.available && (
-        <p className="mt-3 text-xs leading-5 text-observatory-muted">
-          <span className="font-medium">Equipment: </span>
-          {equipment.summary}
         </p>
       )}
 
@@ -270,6 +256,52 @@ export function RecommendationCard({
           Why this target?
           <DisclosureChevron className="h-3 w-3" />
         </summary>
+
+        <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div>
+            <p className="text-[11px] text-observatory-muted">Altitude</p>
+            <p className="mt-0.5 font-semibold tabular-nums">
+              {object.position.altitude.toFixed(1)}°
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-observatory-muted">Azimuth</p>
+            <p className="mt-0.5 font-semibold tabular-nums">
+              {object.position.azimuth.toFixed(1)}°
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-observatory-muted">Motion</p>
+            <p className="mt-0.5 font-semibold capitalize">
+              {recommendation.motion === "near-transit"
+                ? "Near transit"
+                : recommendation.motion}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-observatory-muted">
+              Next transit
+            </p>
+            <p className="mt-0.5 font-semibold tabular-nums">
+              {transit
+                ? `${formatTime(transit.time)} · ${formatDuration(transit.minutesAway)}`
+                : "—"}
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-3 text-[11px] leading-5 text-observatory-muted">
+          Horizon confidence: {CONFIDENCE_LABELS[recommendation.horizon.confidence]}{" "}
+          — a data-quality label from measurement coverage and interpolation,
+          not a probability of seeing the object.
+        </p>
+
+        {equipment.available && (
+          <p className="mt-2 text-[11px] leading-5 text-observatory-muted">
+            <span className="font-medium">Equipment: </span>
+            {equipment.summary}
+          </p>
+        )}
 
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
@@ -361,6 +393,7 @@ export function RecommendationCard({
 export function RecommendationRow({
   recommendation,
   window,
+  crossings = null,
   referenceTime,
   referenceIsNow = true,
   saved = false,
@@ -369,6 +402,8 @@ export function RecommendationRow({
 }: {
   recommendation: ObservingRecommendation;
   window?: ObservingWindow | null;
+  /** Sampled local-obstruction crossing times for a blocked target. */
+  crossings?: ObstructionCrossings | null;
   referenceTime?: Date;
   referenceIsNow?: boolean;
   saved?: boolean;
@@ -390,9 +425,23 @@ export function RecommendationRow({
             {getVisibilityStatusLabel(recommendation.visibilityStatus)}
           </span>
         </div>
+        <p className="mt-0.5 text-[11px] text-observatory-muted">
+          <span className={`font-medium ${horizonTone(recommendation.localVisibility)}`}>
+            {getLocalVisibilityLabel(recommendation.localVisibility)}
+          </span>
+          {" · "}
+          {object.position.altitude.toFixed(1)}° up · horizon{" "}
+          {recommendation.horizon.obstructionAltitude.toFixed(1)}° in the{" "}
+          {recommendation.horizon.direction}
+        </p>
         <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-observatory-muted">
           {recommendation.explanation}
         </p>
+        {crossings && referenceTime && (
+          <p className="mt-0.5 text-[11px] text-observatory-muted">
+            {describeObstructionCrossings(crossings, referenceTime)}
+          </p>
+        )}
         {transit && (
           <p className="mt-0.5 text-[11px] text-observatory-muted">
             Next transit {formatTime(transit.time)} ·{" "}

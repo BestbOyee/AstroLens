@@ -16,6 +16,7 @@ import PlanetariumSettings from "@/components/settings/PlanetariumSettings";
 import PreferencesSettings from "@/components/settings/PreferencesSettings";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { getTelescope } from "@/data/telescopes";
+import { useEquipmentCollection } from "@/hooks/useEquipmentCollection";
 import { useUrlHash } from "@/lib/urlState";
 
 const SECTIONS = [
@@ -53,6 +54,8 @@ export default function SettingsPage() {
     preferences,
   } = useObservatory();
 
+  const { collection, activeConfiguration } = useEquipmentCollection();
+
   const hash = useUrlHash();
   const [expanded, setExpanded] = useState<Partial<Record<SectionId, boolean>>>(
     { location: true },
@@ -74,7 +77,13 @@ export default function SettingsPage() {
     navigation: `${preferences.navigation.defaultMode} · ${Math.round(preferences.navigation.defaultFov)}°`,
     display: `${preferences.units.distance} · ${preferences.accessibility.textSize}`,
     preferences: `${profiles.length} saved site${profiles.length === 1 ? "" : "s"}`,
-    equipment: telescope ? telescope.name : "Naked eye",
+    equipment: activeConfiguration
+      ? activeConfiguration.name
+      : collection.items.length > 0
+        ? `${collection.items.length} item${collection.items.length === 1 ? "" : "s"}`
+        : telescope
+          ? telescope.name
+          : "Naked eye",
     horizon:
       horizon.points.length > 0
         ? `${horizon.points.length} direction${horizon.points.length === 1 ? "" : "s"}`
@@ -270,6 +279,28 @@ export default function SettingsPage() {
 
               <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
                 <TelescopeSelector />
+              </div>
+
+              <div className="rounded-xl border border-observatory-line bg-observatory-900 p-3">
+                <h3 className="text-sm font-semibold">Equipment library</h3>
+                <p className="mt-0.5 text-xs text-observatory-muted">
+                  Browse a curated catalog across telescopes, eyepieces, Barlows,
+                  reducers, filters, cameras, mounts, and binoculars. Keep your
+                  own items and save reusable setups.
+                </p>
+                <p className="mt-1 text-xs text-observatory-muted">
+                  {activeConfiguration
+                    ? `Active setup: ${activeConfiguration.name}`
+                    : collection.items.length > 0
+                      ? `${collection.items.length} personal item${collection.items.length === 1 ? "" : "s"}, no active setup`
+                      : "No personal equipment stored in this browser yet."}
+                </p>
+                <Link
+                  href="/equipment"
+                  className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-observatory-gold/50 bg-observatory-gold/10 px-3 py-2 text-sm font-medium text-observatory-gold"
+                >
+                  Open the equipment library
+                </Link>
               </div>
 
               <details className="rounded-xl border border-observatory-line bg-observatory-900 p-3 group">

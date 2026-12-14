@@ -1,6 +1,6 @@
 import { getPositionedCatalogObject } from "@/lib/catalogPositions";
 import { assessEquipment } from "@/lib/equipment";
-import { getHorizonAltitude } from "@/lib/horizon";
+import { assessLocalHorizon } from "@/lib/horizonVisibility";
 import {
   assessWeather,
   getMoonConditions,
@@ -168,7 +168,7 @@ export function buildObservingWindows(
   const equipment = new Map(
     objects.map((object) => [
       object.id,
-      assessEquipment({ object, telescope, eyepiece }),
+      assessEquipment({ object, telescope, eyepiece, gear: options.gear ?? null }),
     ]),
   );
   const samplesById = new Map<string, Sample[]>(
@@ -206,7 +206,8 @@ export function buildObservingWindows(
       }
 
       const { altitude, azimuth } = positioned.position;
-      const obstructionAltitude = getHorizonAltitude(azimuth, horizon);
+      const localHorizon = assessLocalHorizon(azimuth, altitude, horizon);
+      const obstructionAltitude = localHorizon.obstructionAltitude;
       const moonInterference = getMoonInterference(
         moon,
         positioned.position,
@@ -216,6 +217,7 @@ export function buildObservingWindows(
         object,
         altitude,
         obstructionAltitude,
+        localHorizon,
         profile: profiles.get(object.id) ?? getVisibilityProfile(object),
         bortleClass,
         sun,
@@ -223,7 +225,7 @@ export function buildObservingWindows(
         moon: moonInterference,
         equipment:
           equipment.get(object.id) ??
-          assessEquipment({ object, telescope, eyepiece }),
+          assessEquipment({ object, telescope, eyepiece, gear: options.gear ?? null }),
       });
 
       samples.push({

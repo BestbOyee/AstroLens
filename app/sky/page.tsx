@@ -11,7 +11,10 @@ import { getStarPosition } from "@/lib/starField";
 import { getEyepiece, getTelescope } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
+import { useEquipmentCollection } from "@/hooks/useEquipmentCollection";
 import { useHourlyWeather } from "@/hooks/useHourlyWeather";
+import { selectObservingGear } from "@/lib/equipmentGear";
+import { getNakedEyeLimitForBortle } from "@/lib/optics";
 import { useNow } from "@/hooks/useNow";
 import { useSavedTargets } from "@/hooks/useSavedTargets";
 import {
@@ -30,7 +33,18 @@ import {
   buildSkyTargetPath,
   describeSkyTargetPath,
 } from "@/lib/skyTargetPath";
-import { buildRecommendationCategories } from "@/lib/recommendationCategories";
+import {
+  buildRecommendationCategories,
+  filterRecommendations,
+  RECOMMENDATION_FILTERS,
+  type RecommendationFilter,
+} from "@/lib/recommendationCategories";
+import {
+  assessLocalHorizon,
+  findObjectObstructionCrossings,
+  summarizeHorizonCoverage,
+  type ObstructionCrossings,
+} from "@/lib/horizonVisibility";
 import {
   buildObservingWindows,
   type ObservingWindow,
@@ -63,6 +77,7 @@ function RecommendationSection({
   description,
   recommendations,
   windows,
+  crossings,
   referenceTime,
   referenceIsNow,
   saveControls,
@@ -71,6 +86,7 @@ function RecommendationSection({
   description: string;
   recommendations: ObservingRecommendation[];
   windows: Map<string, ObservingWindow | null>;
+  crossings?: ReadonlyMap<string, ObstructionCrossings>;
   referenceTime: Date;
   referenceIsNow: boolean;
   saveControls: SaveControls;
@@ -91,6 +107,7 @@ function RecommendationSection({
             key={recommendation.object.id}
             recommendation={recommendation}
             window={windows.get(recommendation.object.id)}
+            crossings={crossings?.get(recommendation.object.id) ?? null}
             referenceTime={referenceTime}
             referenceIsNow={referenceIsNow}
             saved={saveControls.isSaved(recommendation.object.id)}
@@ -117,6 +134,7 @@ export default function SkyPage() {
   // once-a-minute cadence even though the shared clock ticks every 30 s.
   const clockMs = Math.floor(nowMs / 60_000) * 60_000;
   const [previewOffsetMinutes, setPreviewOffsetMinutes] = useState(0);
+  const [filter, setFilter] = useState<RecommendationFilter>("best");
   const skySearch = useUrlSearch();
   const skyParams = useMemo(() => new URLSearchParams(skySearch), [skySearch]);
   const planetId = skyParams.get("planet");
@@ -180,6 +198,18 @@ export default function SkyPage() {
   const telescope = getTelescope(telescopeId);
   const eyepiece = getEyepiece(eyepieceId);
 
+  // The active saved setup, when there is one, drives the equipment factor and
+  // the dome's field indicator. Without it the representative profiles stand in.
+  const { collection: equipmentCollection } = useEquipmentCollection();
+  const gear = useMemo(
+    () =>
+      selectObservingGear(equipmentCollection, {
+        nakedEyeLimitingMagnitude: getNakedEyeLimitForBortle(bortleClass),
+        eyePupilMm: equipmentCollection.eyePupilMm ?? null,
+      }),
+    [equipmentCollection, bortleClass],
+  );
+
   const report = useMemo(() => {
     if (!referenceTime) return null;
 
@@ -189,7 +219,7 @@ export default function SkyPage() {
       horizon,
       referenceTime,
       bortleClass,
-      { weather: referenceWeather, telescope, eyepiece },
+      { weather: referenceWeather, telescope, eyepiece, gear },
     );
   }, [
     referenceTime,
@@ -199,6 +229,7 @@ export default function SkyPage() {
     referenceWeather,
     telescope,
     eyepiece,
+    gear,
   ]);
 
   const categories = useMemo(
@@ -207,6 +238,12 @@ export default function SkyPage() {
         ? buildRecommendationCategories(report.recommendations, 4)
         : null,
     [report],
+  );
+
+  /** Coverage of the stored profile, from the same sampler the engine uses. */
+  const horizonCoverage = useMemo(
+    () => summarizeHorizonCoverage(horizon),
+    [horizon],
   );
 
   const windows = useMemo(() => {
@@ -218,7 +255,7 @@ export default function SkyPage() {
       horizon,
       referenceTime,
       bortleClass,
-      { weather: referenceWeather, telescope, eyepiece, weatherAt },
+      { weather: referenceWeather, telescope, eyepiece, gear, weatherAt },
     );
   }, [
     referenceTime,
@@ -228,8 +265,68 @@ export default function SkyPage() {
     referenceWeather,
     telescope,
     eyepiece,
+    gear,
     weatherAt,
   ]);
+
+  /**
+   * Sampled local-obstruction crossings for targets that are not observable
+   * now. Only these need a "when does it clear?" answer, so the sweep stays
+   * small; the times are geometric samples, not a second score.
+   */
+  const crossings = useMemo(() => {
+    const result = new Map<string, ObstructionCrossings>();
+    if (!report || !referenceTime) return result;
+
+    const candidates = report.recommendations
+      .filter(
+        (recommendation) =>
+          recommendation.safetyWarning === null &&
+          (recommendation.visibilityStatus === "blocked" ||
+            recommendation.visibilityStatus === "below-horizon"),
+      )
+      .sort(
+        (left, right) =>
+          (left.transit?.minutesAway ?? Number.POSITIVE_INFINITY) -
+          (right.transit?.minutesAway ?? Number.POSITIVE_INFINITY),
+      )
+      .slice(0, 24);
+
+    for (const recommendation of candidates) {
+      result.set(
+        recommendation.object.id,
+        findObjectObstructionCrossings(
+          recommendation.object,
+          location,
+          horizon,
+          referenceTime,
+        ),
+      );
+    }
+
+    return result;
+  }, [report, referenceTime, location, horizon]);
+
+  const filtered = useMemo(
+    () =>
+      report
+        ? filterRecommendations(report.recommendations, filter, { windows })
+        : [],
+    [report, filter, windows],
+  );
+
+  const filterCounts = useMemo(() => {
+    const counts = {} as Record<RecommendationFilter, number>;
+    if (!report) return counts;
+
+    for (const { id } of RECOMMENDATION_FILTERS) {
+      counts[id] = filterRecommendations(report.recommendations, id, {
+        windows,
+      }).length;
+    }
+
+    return counts;
+  }, [report, windows]);
 
   const laterPlan = useMemo(() => {
     if (!report) return [];
@@ -320,6 +417,53 @@ export default function SkyPage() {
     !targetParam ||
     scene.targets.some((target) => target.id === targetParam) ||
     starTargets.some((target) => target.id === targetParam);
+
+  /**
+   * The selected target's local horizon, from the same helper the report
+   * used. The dome card shows this instead of recomputing obstruction logic.
+   */
+  const selectedHorizon = useMemo(() => {
+    if (!referenceTime || !targetParam) return null;
+
+    const target =
+      scoredScene.targets.find((entry) => entry.id === targetParam) ??
+      starTargets.find((entry) => entry.id === targetParam);
+    if (!target) return null;
+
+    return assessLocalHorizon(target.azimuth, target.altitude, horizon);
+  }, [referenceTime, targetParam, scoredScene, starTargets, horizon]);
+
+  const selectedCrossings = useMemo(() => {
+    if (!referenceTime || !targetParam || !selectedHorizon) return null;
+    if (
+      selectedHorizon.state !== "blocked" &&
+      selectedHorizon.state !== "below-mathematical-horizon"
+    ) {
+      return null;
+    }
+
+    const cached = crossings.get(targetParam);
+    if (cached) return cached;
+
+    const object = astronomicalObjects.find(
+      (entry) => entry.id === targetParam,
+    );
+    if (!object) return null;
+
+    return findObjectObstructionCrossings(
+      object,
+      location,
+      horizon,
+      referenceTime,
+    );
+  }, [
+    referenceTime,
+    targetParam,
+    selectedHorizon,
+    crossings,
+    location,
+    horizon,
+  ]);
 
   /**
    * The selected target's next four hours, sampled by the same position
@@ -455,6 +599,10 @@ export default function SkyPage() {
           selectedTargetId={targetParam}
           onSelectTarget={selectTarget}
           onOpenPlanet={openPlanet}
+          gear={gear}
+          horizonCoverage={horizonCoverage}
+          selectedHorizon={selectedHorizon}
+          selectedCrossings={selectedCrossings}
         />
       ) : (
         <div className="flex h-80 items-center justify-center rounded-xl border border-observatory-line text-sm text-observatory-muted">
@@ -515,27 +663,73 @@ export default function SkyPage() {
       )}
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">
-          {referenceIsNow
-            ? "Best right now"
-            : `Best at ${referenceTime?.toLocaleTimeString(undefined, {
-                hour: "numeric",
-                minute: "2-digit",
-              })}`}
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold">
+            {referenceIsNow
+              ? "Recommendations"
+              : `Recommendations at ${referenceTime?.toLocaleTimeString(
+                  undefined,
+                  { hour: "numeric", minute: "2-digit" },
+                )}`}
+          </h2>
+          <Link
+            href="/settings#horizon"
+            className="inline-flex min-h-9 items-center text-xs font-medium text-observatory-gold underline underline-offset-2"
+          >
+            {horizonCoverage.level === "surveyed"
+              ? "Review horizon profile"
+              : "Measure your horizon"}
+          </Link>
+        </div>
+
+        <p className="text-xs leading-5 text-observatory-muted">
+          {horizonCoverage.summary}
+        </p>
+
+        <div
+          role="group"
+          aria-label="Filter recommendations"
+          className="flex flex-wrap gap-1.5"
+        >
+          {RECOMMENDATION_FILTERS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`min-h-11 rounded-full border px-3 text-xs font-medium ${
+                filter === id
+                  ? "border-observatory-gold/60 bg-observatory-gold/10 text-observatory-gold"
+                  : "border-observatory-line text-observatory-muted hover:text-observatory-text"
+              }`}
+            >
+              {label}
+              {report ? ` (${filterCounts[id] ?? 0})` : ""}
+            </button>
+          ))}
+        </div>
 
         {!referenceTime ? (
           <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
             Calculating recommendations...
           </p>
-        ) : categories && categories.bestNow.length > 0 ? (
+        ) : filtered.length === 0 ? (
+          <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
+            {filter === "blocked"
+              ? "No catalog targets are blocked by your stored horizon right now."
+              : filter === "soon"
+                ? "No target becomes usable in the next six hours under the current model."
+                : "No targets match this filter under the current model."}
+          </p>
+        ) : filter === "best" ? (
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {categories.bestNow.map((recommendation, index) => (
+            {filtered.slice(0, 4).map((recommendation, index) => (
               <RecommendationCard
                 key={recommendation.object.id}
                 recommendation={recommendation}
                 rank={index + 1}
                 window={windows.get(recommendation.object.id)}
+                crossings={crossings.get(recommendation.object.id) ?? null}
                 referenceTime={referenceTime}
                 referenceIsNow={referenceIsNow}
                 saved={isSaved(recommendation.object.id)}
@@ -544,10 +738,20 @@ export default function SkyPage() {
             ))}
           </div>
         ) : (
-          <p className="rounded-xl border border-observatory-line p-5 text-sm text-observatory-muted">
-            No targets are favorably placed under the current model. Check the
-            upcoming-transit and blocked sections below.
-          </p>
+          <div className="rounded-xl border border-observatory-line bg-observatory-900 px-3 sm:px-4">
+            {filtered.map((recommendation) => (
+              <RecommendationRow
+                key={recommendation.object.id}
+                recommendation={recommendation}
+                window={windows.get(recommendation.object.id)}
+                crossings={crossings.get(recommendation.object.id) ?? null}
+                referenceTime={referenceTime}
+                referenceIsNow={referenceIsNow}
+                saved={isSaved(recommendation.object.id)}
+                onToggleSave={toggleSavedTarget}
+              />
+            ))}
+          </div>
         )}
       </section>
 
@@ -564,6 +768,7 @@ export default function SkyPage() {
           description="Not usable at the selected time, but this sweep finds a later window. Times are approximate: the Sun and Moon are recomputed every ten minutes, cloud cover follows the hourly forecast when available, and Bortle class is held constant."
           recommendations={laterPlan.map((item) => item.recommendation)}
           windows={windows}
+          crossings={crossings}
           referenceTime={referenceTime}
           referenceIsNow={referenceIsNow}
           saveControls={saveControls}
@@ -577,6 +782,7 @@ export default function SkyPage() {
             description="Solar-system targets ranked with the same suitability model."
             recommendations={categories.planetary}
             windows={windows}
+            crossings={crossings}
             referenceTime={referenceTime}
             referenceIsNow={referenceIsNow}
             saveControls={saveControls}
@@ -586,6 +792,7 @@ export default function SkyPage() {
             description="Galaxies, nebulae, and clusters; surface brightness matters more than integrated magnitude."
             recommendations={categories.deepSky}
             windows={windows}
+            crossings={crossings}
             referenceTime={referenceTime}
             referenceIsNow={referenceIsNow}
             saveControls={saveControls}
@@ -596,6 +803,7 @@ export default function SkyPage() {
               description="Targets that also fit the estimated magnification and true field of the selected eyepiece."
               recommendations={categories.equipment}
               windows={windows}
+              crossings={crossings}
               referenceTime={referenceTime}
               referenceIsNow={referenceIsNow}
               saveControls={saveControls}
@@ -606,6 +814,7 @@ export default function SkyPage() {
             description="Currently blocked or below the horizon, but their next transit clears your modeled horizon."
             recommendations={categories.upcoming}
             windows={windows}
+            crossings={crossings}
             referenceTime={referenceTime}
             referenceIsNow={referenceIsNow}
             saveControls={saveControls}
@@ -615,6 +824,7 @@ export default function SkyPage() {
             description="Not recommended now; useful for planning."
             recommendations={categories.blockedOrPoor}
             windows={windows}
+            crossings={crossings}
             referenceTime={referenceTime}
             referenceIsNow={referenceIsNow}
             saveControls={saveControls}
