@@ -5,12 +5,14 @@ import { updateUrl, useUrlSearch } from "@/lib/urlState";
 import EventsView from "@/components/pages/EventsView";
 import PlannerView from "@/components/pages/PlannerView";
 import SatellitesView from "@/components/pages/SatellitesView";
+import SessionView from "@/components/planner/SessionView";
 import TimeZoneNote from "@/components/TimeZoneNote";
 
-type TabId = "tonight" | "events" | "passes";
+type TabId = "tonight" | "session" | "events" | "passes";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "tonight", label: "Tonight" },
+  { id: "session", label: "Session" },
   { id: "events", label: "Events" },
   { id: "passes", label: "Passes" },
 ];
@@ -79,6 +81,7 @@ export default function PlanPage() {
         className="mt-5"
       >
         {tab === "tonight" && <PlannerView />}
+        {tab === "session" && <SessionView />}
         {tab === "events" && <EventsView />}
         {tab === "passes" && <SatellitesView />}
       </div>

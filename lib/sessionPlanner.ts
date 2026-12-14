@@ -91,6 +91,8 @@ export interface SessionPlan {
   end: Date;
   minAltitude: number;
   blockMinutes: number;
+  /** Sampling interval used for every target and the Sun. */
+  stepMinutes: number;
   targets: SessionTarget[];
   entries: ScheduleEntry[];
   /** Sun altitude per sample, for twilight shading in the timeline. */
@@ -470,6 +472,7 @@ export function buildSessionPlan(
     end: rangeEnd,
     minAltitude,
     blockMinutes,
+    stepMinutes,
     targets,
     entries,
     sunSamples: times.map((time, index) => ({
