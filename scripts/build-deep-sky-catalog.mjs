@@ -203,8 +203,12 @@ function main() {
     const constellationAbbreviation = row[column.Const].trim();
     const constellationName =
       CONSTELLATION_NAMES[constellationAbbreviation] ?? null;
+    // OpenNGC separates names with ";", but one entry can still hold several
+    // comma-separated names ("Amas de l'Ecu de Sobieski,Wild Duck Cluster").
+    // Split those too so each name is its own record and the display name is
+    // not a comma-joined list.
     const commonNames = row[column["Common names"]]
-      .split(";")
+      .split(/[;,]/)
       .map((entry) => entry.trim())
       .filter(Boolean);
     const displayName = commonNames[0] ?? `M${messier}`;

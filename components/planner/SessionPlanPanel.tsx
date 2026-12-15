@@ -130,6 +130,8 @@ export default function SessionPlanPanel({
       astronomicalObjects
         .filter(
           (object) =>
+            // A session runs in darkness, so the Sun is never a usable target.
+            object.id !== "sun" &&
             !targets.some((target) => target.objectId === object.id),
         )
         .sort((left, right) => left.name.localeCompare(right.name)),

@@ -191,11 +191,11 @@ export default function PlanetPanel({
   const dayStartMs =
     nowMs > 0 ? Math.floor(nowMs / 86_400_000) * 86_400_000 : 0;
 
-  const planet =
-    PLANETS.find((entry) => entry.id === planetId) ?? PLANETS[3];
+  // No fallback planet: an unknown id must not show another planet's sheet.
+  const planet = PLANETS.find((entry) => entry.id === planetId) ?? null;
 
   const snapshot = useMemo(() => {
-    if (minuteKey === 0) return null;
+    if (!planet || minuteKey === 0) return null;
 
     return getPlanetSnapshot(
       planet,
@@ -230,7 +230,7 @@ export default function PlanetPanel({
   );
 
   const nextEvent = useMemo(() => {
-    if (dayStartMs === 0) return null;
+    if (dayStartMs === 0 || !planet) return null;
 
     const calendar = buildEventCalendar(location, new Date(dayStartMs), {
       months: 12,
@@ -246,10 +246,39 @@ export default function PlanetPanel({
           event.title.includes(planet.name),
       ) ?? null
     );
-  }, [dayStartMs, location, horizon, planet.name]);
+  }, [dayStartMs, location, horizon, planet]);
 
   const litSide: "left" | "right" =
     snapshot?.elongationVisibility === "morning" ? "left" : "right";
+
+  if (!planet) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-observatory-text">
+          This link names a planet that is not in the list. Choose one below.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {PLANETS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => onSelectPlanet(entry.id)}
+              className="min-h-11 rounded-full border border-observatory-line px-3 text-xs font-medium text-observatory-muted hover:text-observatory-text"
+            >
+              {entry.name}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex min-h-11 items-center rounded-full bg-observatory-gold px-4 text-sm font-medium text-observatory-950"
+        >
+          Close
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">

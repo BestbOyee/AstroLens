@@ -272,7 +272,7 @@
     },
     {
       "id": "m11",
-      "name": "Amas de l'Ecu de Sobieski,Wild Duck Cluster",
+      "name": "Amas de l'Ecu de Sobieski",
       "type": "cluster",
       "magnitude": 5.8,
       "magnitudeBand": "V",
@@ -285,7 +285,8 @@
       "aliases": [
         "M11",
         "NGC 6705",
-        "NGC6705"
+        "NGC6705",
+        "Wild Duck Cluster"
       ],
       "rightAscension": 18.85166388888889,
       "declination": -6.270027777777778,
@@ -394,7 +395,7 @@
     },
     {
       "id": "m17",
-      "name": "Checkmark Nebula,Lobster Nebula,Swan Nebula,omega Nebula",
+      "name": "Checkmark Nebula",
       "type": "nebula",
       "magnitude": 7,
       "magnitudeBand": "V",
@@ -407,7 +408,10 @@
       "aliases": [
         "M17",
         "NGC 6618",
-        "NGC6618"
+        "NGC6618",
+        "Lobster Nebula",
+        "Swan Nebula",
+        "omega Nebula"
       ],
       "rightAscension": 18.346419444444443,
       "declination": -16.17152777777778,
@@ -904,7 +908,7 @@
     },
     {
       "id": "m44",
-      "name": "Beehive,Praesepe Cluster",
+      "name": "Beehive",
       "type": "cluster",
       "magnitude": 3.1,
       "magnitudeBand": "V",
@@ -917,7 +921,8 @@
       "aliases": [
         "M44",
         "NGC 2632",
-        "NGC2632"
+        "NGC2632",
+        "Praesepe Cluster"
       ],
       "rightAscension": 8.672833333333333,
       "declination": 19.672055555555556,
@@ -1320,7 +1325,7 @@
     },
     {
       "id": "m64",
-      "name": "Black Eye Galaxy,Evil Eye Galaxy",
+      "name": "Black Eye Galaxy",
       "type": "galaxy",
       "magnitude": 8.52,
       "magnitudeBand": "V",
@@ -1333,7 +1338,8 @@
       "aliases": [
         "M64",
         "NGC 4826",
-        "NGC4826"
+        "NGC4826",
+        "Evil Eye Galaxy"
       ],
       "rightAscension": 12.945455555555556,
       "declination": 21.682972222222222,
@@ -1589,7 +1595,7 @@
     },
     {
       "id": "m76",
-      "name": "Barbell Nebula,Cork Nebula,Little Dumbbell Nebula",
+      "name": "Barbell Nebula",
       "type": "nebula",
       "magnitude": 10.1,
       "magnitudeBand": "V",
@@ -1602,7 +1608,9 @@
       "aliases": [
         "M76",
         "NGC 0651",
-        "NGC0650"
+        "NGC0650",
+        "Cork Nebula",
+        "Little Dumbbell Nebula"
       ],
       "rightAscension": 1.7054694444444445,
       "declination": 51.575472222222224,
@@ -2163,7 +2171,7 @@
     },
     {
       "id": "m99",
-      "name": "Coma Pinwheel,Virgo Cluster Pinwheel",
+      "name": "Coma Pinwheel",
       "type": "galaxy",
       "magnitude": 9.84,
       "magnitudeBand": "V",
@@ -2176,7 +2184,8 @@
       "aliases": [
         "M99",
         "NGC 4254",
-        "NGC4254"
+        "NGC4254",
+        "Virgo Cluster Pinwheel"
       ],
       "rightAscension": 12.313777777777778,
       "declination": 14.416500000000001,

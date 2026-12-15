@@ -138,6 +138,11 @@ export default function SkyPage() {
   const skySearch = useUrlSearch();
   const skyParams = useMemo(() => new URLSearchParams(skySearch), [skySearch]);
   const planetId = skyParams.get("planet");
+  /** A sheet opens only for a planet this list knows; the Moon and the Sun do not. */
+  const openPlanetId =
+    planetId && PLANETS.some((planet) => planet.id === planetId)
+      ? planetId
+      : null;
   /** Selection lives in the URL so links can open the dome on a target. */
   const targetParam = skyParams.get("target");
 
@@ -146,6 +151,12 @@ export default function SkyPage() {
   useEffect(() => {
     if (skyParams.has("view")) updateUrl({ view: null });
   }, [skyParams]);
+
+  // An unknown `?planet=` value gets no sheet, so drop it from the address bar
+  // instead of leaving a link that looks like it should open something.
+  useEffect(() => {
+    if (planetId !== null && !openPlanetId) updateUrl({ planet: null });
+  }, [planetId, openPlanetId]);
 
   const { toggle: toggleSavedTarget, isSaved } = useSavedTargets();
 
@@ -881,7 +892,7 @@ export default function SkyPage() {
         </div>
       </details>
 
-      {planetId && (
+      {openPlanetId && (
         <>
           <button
             type="button"
@@ -899,7 +910,7 @@ export default function SkyPage() {
             className="fixed inset-x-0 bottom-0 z-[60] max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-observatory-line bg-observatory-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[28rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border"
           >
             <PlanetPanel
-              planetId={planetId}
+              planetId={openPlanetId}
               onSelectPlanet={openPlanet}
               onOpenIn3D={openPlanetIn3D}
               onClose={closePlanet}

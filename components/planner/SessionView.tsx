@@ -189,9 +189,26 @@ export default function SessionView() {
     [plan],
   );
 
-  const activeSession = activeSessionId
-    ? (sessions.find((session) => session.id === activeSessionId) ?? null)
-    : null;
+  // A reload keeps the saved sessions but not the selected id. Fall back to the
+  // session that starts at the planned instant so saving again updates it
+  // instead of adding a second copy of the same night.
+  const sessionAtPlannedStart = useMemo(() => {
+    if (!start) return null;
+    const key = start.toISOString();
+
+    return sessions.find((session) => session.start === key) ?? null;
+  }, [sessions, start]);
+
+  const activeSession = useMemo(() => {
+    if (activeSessionId) {
+      const selected = sessions.find(
+        (session) => session.id === activeSessionId,
+      );
+      if (selected) return selected;
+    }
+
+    return sessionAtPlannedStart;
+  }, [activeSessionId, sessionAtPlannedStart, sessions]);
 
   const targets = useMemo(
     () => mergeSessionTargets(activeSession?.targets ?? [], plannedTargets),
@@ -550,7 +567,8 @@ export default function SessionView() {
         ) : (
           <div className="space-y-3">
             <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
-              Save a session in Plan, then start observing to follow it here.
+              No session is active for this start time. Save one in Plan, or
+              open a saved session in History.
             </p>
             <button
               type="button"
