@@ -8,7 +8,10 @@ import Link from "next/link";
 import { getEyepiece, getTelescope } from "@/data/telescopes";
 import { useObservatory } from "@/context/ObservatoryContext";
 import { useCurrentWeather } from "@/hooks/useCurrentWeather";
+import { useEquipmentCollection } from "@/hooks/useEquipmentCollection";
 import { useNow } from "@/hooks/useNow";
+import { selectObservingGear } from "@/lib/equipmentGear";
+import { getNakedEyeLimitForBortle } from "@/lib/optics";
 import {
   buildEventCalendar,
   type EventRating,
@@ -177,7 +180,8 @@ export default function PlanetPanel({
   onOpenIn3D: (id: string) => void;
   onClose: () => void;
 }) {
-  const { location, horizon, telescopeId, eyepieceId } = useObservatory();
+  const { location, horizon, bortleClass, telescopeId, eyepieceId } =
+    useObservatory();
   const nowMs = useNow();
 
   const { weather } = useCurrentWeather(location.latitude, location.longitude);
@@ -205,12 +209,24 @@ export default function PlanetPanel({
   const telescope = getTelescope(telescopeId);
   const eyepiece = getEyepiece(eyepieceId);
 
+  // The active saved setup wins over the representative profiles, so this
+  // sheet shows the same optics as the target card beside it.
+  const { collection: equipmentCollection } = useEquipmentCollection();
+  const gear = useMemo(
+    () =>
+      selectObservingGear(equipmentCollection, {
+        nakedEyeLimitingMagnitude: getNakedEyeLimitForBortle(bortleClass),
+        eyePupilMm: equipmentCollection.eyePupilMm ?? null,
+      }),
+    [equipmentCollection, bortleClass],
+  );
+
   const advice = useMemo(
     () =>
       snapshot
-        ? buildPlanetaryEquipmentAdvice(snapshot, telescope, eyepiece)
+        ? buildPlanetaryEquipmentAdvice(snapshot, telescope, eyepiece, gear)
         : null,
-    [snapshot, telescope, eyepiece],
+    [snapshot, telescope, eyepiece, gear],
   );
 
   const nextEvent = useMemo(() => {
@@ -353,10 +369,10 @@ export default function PlanetPanel({
                 )}
                 {!advice.available && (
                   <Link
-                    href="/settings#equipment"
+                    href={gear ? "/equipment" : "/settings#equipment"}
                     className="inline-flex min-h-11 items-center text-[11px] font-medium text-observatory-gold underline underline-offset-2"
                   >
-                    Choose a telescope
+                    {gear ? "Manage equipment" : "Choose a telescope"}
                   </Link>
                 )}
               </div>

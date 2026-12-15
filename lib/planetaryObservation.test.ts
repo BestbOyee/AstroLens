@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { getTelescope, getEyepiece } from "@/data/telescopes";
 import {
+  EMPTY_EQUIPMENT_COLLECTION,
+  addConfiguration,
+  addPersonalItem,
+  setActiveConfiguration,
+} from "@/lib/equipmentCollection";
+import { selectObservingGear } from "@/lib/equipmentGear";
+import {
   PLANETS,
   buildPhasePath,
   buildPlanetaryEquipmentAdvice,
@@ -270,5 +277,74 @@ describe("buildPlanetaryEquipmentAdvice", () => {
     const advice = buildPlanetaryEquipmentAdvice(saturn, dob, tenMm);
 
     expect(advice.notes.join(" ")).toContain("rings");
+  });
+
+  it("uses the active setup instead of the representative profiles", () => {
+    const telescope = addPersonalItem(EMPTY_EQUIPMENT_COLLECTION, {
+      category: "telescope",
+      displayName: "Test 130P",
+      specs: { apertureMm: 130, focalLengthMm: 650 },
+    });
+    const eyepiece = addPersonalItem(telescope.collection, {
+      category: "eyepiece",
+      displayName: "Test Plössl 25",
+      specs: { focalLengthMm: 25, apparentFieldDegrees: 52, barrelInches: 1.25 },
+    });
+    const setup = addConfiguration(eyepiece.collection, {
+      name: "Test visual",
+      telescopeItemId: telescope.item.id,
+      eyepieceItemId: eyepiece.item.id,
+      barlowItemId: null,
+      reducerItemId: null,
+      filterItemIds: [],
+      mountItemId: null,
+      cameraItemIds: [],
+      accessoryItemIds: [],
+      isDefault: true,
+    });
+    const gear = selectObservingGear(
+      setActiveConfiguration(setup.collection, setup.configuration!.id),
+    );
+
+    const advice = buildPlanetaryEquipmentAdvice(jupiter, null, null, gear);
+
+    expect(advice.available).toBe(true);
+    expect(advice.telescopeName).toBe("Test 130P");
+    expect(advice.eyepieceName).toBe("Test Plössl 25");
+    expect(advice.magnification).toBeCloseTo(26, 5);
+    expect(advice.exitPupilMm).toBeCloseTo(5, 5);
+    expect(advice.summary).toContain("Test 130P");
+  });
+
+  it("explains a setup that has a telescope but no eyepiece", () => {
+    const telescope = addPersonalItem(EMPTY_EQUIPMENT_COLLECTION, {
+      category: "telescope",
+      displayName: "Test 130P",
+      specs: { apertureMm: 130, focalLengthMm: 650 },
+    });
+    const setup = addConfiguration(telescope.collection, {
+      name: "Telescope only",
+      telescopeItemId: telescope.item.id,
+      eyepieceItemId: null,
+      barlowItemId: null,
+      reducerItemId: null,
+      filterItemIds: [],
+      mountItemId: null,
+      cameraItemIds: [],
+      accessoryItemIds: [],
+      isDefault: true,
+    });
+    const gear = selectObservingGear(
+      setActiveConfiguration(setup.collection, setup.configuration!.id),
+    );
+
+    const advice = buildPlanetaryEquipmentAdvice(jupiter, dob, tenMm, gear);
+
+    expect(advice.available).toBe(false);
+    expect(advice.magnification).toBeNull();
+    expect(advice.telescopeName).toBe("Test 130P");
+    expect(advice.eyepieceName).toBeNull();
+    expect(advice.summary).toContain("no eyepiece");
+    expect(advice.summary).not.toContain("Choose a telescope");
   });
 });

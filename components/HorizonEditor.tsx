@@ -94,7 +94,7 @@ export default function HorizonEditor({
   }
 
   return (
-    <section className="space-y-4 rounded-xl border p-5">
+    <section className="space-y-4 rounded-xl border border-observatory-line p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">
@@ -110,7 +110,7 @@ export default function HorizonEditor({
         <button
           type="button"
           onClick={resetHorizon}
-          className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800"
+          className="rounded-lg border border-observatory-line px-3 py-2 text-sm hover:bg-observatory-800"
         >
           Reset to clear horizon
         </button>
@@ -193,7 +193,7 @@ export default function HorizonEditor({
                       );
                     }
                   }}
-                  className="w-20 rounded-md border bg-transparent px-2 py-1 text-sm"
+                  className="w-20 rounded-md border border-observatory-line bg-transparent px-2 py-1 text-sm"
                 />
 
                 <span className="text-xs text-gray-500">

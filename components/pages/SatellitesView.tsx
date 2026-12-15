@@ -8,6 +8,7 @@ import { useSatelliteTles } from "@/hooks/useSatelliteTles";
 import { compassLabel } from "@/lib/skyCoordinates";
 import {
   TRACKED_SATELLITES,
+  filterUpcomingPasses,
   predictPasses,
   tleAgeDays,
   type SatellitePass,
@@ -167,6 +168,11 @@ export default function SatellitesView() {
   const dayStartMs =
     nowMs > 0 ? Math.floor(nowMs / DAY_MS) * DAY_MS : 0;
 
+  // The sweep starts at the beginning of the local day so it stays stable for
+  // the whole day. Passes that have already ended are then dropped, or a pass
+  // from this morning would be labelled "Next visible" in the evening.
+  const nowMinuteMs = nowMs > 0 ? Math.floor(nowMs / 60_000) * 60_000 : 0;
+
   const passes = useMemo(() => {
     if (dayStartMs === 0) return [];
 
@@ -177,11 +183,20 @@ export default function SatellitesView() {
       .sort((left, right) => left.start.getTime() - right.start.getTime());
   }, [records, location, dayStartMs, days]);
 
-  const visiblePasses = useMemo(
-    () => passes.filter((pass) => pass.visible),
-    [passes],
+  const upcomingPasses = useMemo(
+    () =>
+      filterUpcomingPasses(
+        passes,
+        nowMinuteMs > 0 ? new Date(nowMinuteMs) : new Date(0),
+      ),
+    [passes, nowMinuteMs],
   );
-  const shown = visibleOnly ? visiblePasses : passes;
+
+  const visiblePasses = useMemo(
+    () => upcomingPasses.filter((pass) => pass.visible),
+    [upcomingPasses],
+  );
+  const shown = visibleOnly ? visiblePasses : upcomingPasses;
 
   const nextVisibleBySatellite = useMemo(() => {
     const map = new Map<number, SatellitePass>();
@@ -293,7 +308,7 @@ export default function SatellitesView() {
         </span>
       </div>
 
-      {passes.length === 0 ? (
+      {upcomingPasses.length === 0 ? (
         <p className="rounded-xl border border-observatory-line p-6 text-center text-sm text-observatory-muted">
           {loading
             ? "Fetching TLEs and computing passes..."

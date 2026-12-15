@@ -43,7 +43,7 @@ export default function HorizonMeasurementPanel({
   const selected = new Set(selectedSectors);
 
   return (
-    <section className="space-y-3 rounded-xl border p-3 sm:p-5">
+    <section className="space-y-3 rounded-xl border border-observatory-line p-3 sm:p-5">
       <div>
         <h2 className="text-lg font-semibold">Stored measurements</h2>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">

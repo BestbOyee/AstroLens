@@ -2,6 +2,7 @@ import * as Astronomy from "astronomy-engine";
 
 import { getMagnification, getTrueFieldOfViewDegrees } from "@/data/telescopes";
 import { ratePointEvent, type EventRating } from "@/lib/astronomyEvents";
+import type { ObservingGear } from "@/lib/equipmentGear";
 import { getHorizonAltitude } from "@/lib/horizon";
 import { getMoonConditions, getSunConditions } from "@/lib/observingConditions";
 import type {
@@ -412,36 +413,68 @@ export function buildPlanetaryEquipmentAdvice(
   snapshot: PlanetSnapshot,
   telescope: Telescope | null,
   eyepiece: Eyepiece | null,
+  /** The active saved setup; it wins over the representative profiles. */
+  gear: ObservingGear | null = null,
 ): PlanetaryEquipmentAdvice {
   const planetArcmin = snapshot.angularDiameterArcsec / 60;
-  const recommendedMin = telescope
-    ? Math.max(20, Math.round(telescope.apertureMm * 0.8))
+  const visual = gear?.visual ?? null;
+  const apertureMm = visual?.apertureMm ?? telescope?.apertureMm ?? null;
+  const recommendedMin = apertureMm
+    ? Math.max(20, Math.round(apertureMm * 0.8))
     : 20;
-  const recommendedMax = telescope
-    ? Math.min(400, Math.round(telescope.apertureMm * 2))
+  const recommendedMax = apertureMm
+    ? Math.min(400, Math.round(apertureMm * 2))
     : 200;
+  // An active setup is authoritative: if it has no eyepiece, say so instead of
+  // substituting a representative profile the observer did not choose.
+  const telescopeName = gear
+    ? (gear.telescope?.name ?? null)
+    : (telescope?.name ?? null);
+  const eyepieceName = gear
+    ? (gear.eyepiece?.name ?? null)
+    : (eyepiece?.name ?? null);
+  const magnification = gear
+    ? (visual?.magnification ?? null)
+    : telescope && eyepiece
+      ? getMagnification(telescope, eyepiece)
+      : null;
+  const trueFieldDegrees = gear
+    ? (visual?.trueFieldDegrees ?? null)
+    : telescope && eyepiece
+      ? getTrueFieldOfViewDegrees(telescope, eyepiece)
+      : null;
+  const exitPupilMm = gear
+    ? (visual?.exitPupilMm ?? null)
+    : telescope && eyepiece
+      ? eyepiece.focalLengthMm /
+        (telescope.focalLengthMm / telescope.apertureMm)
+      : null;
 
-  if (!telescope || !eyepiece) {
+  if (!telescopeName || !eyepieceName || magnification === null || trueFieldDegrees === null || exitPupilMm === null) {
+    const summary = gear
+      ? gear.telescope && !gear.eyepiece
+        ? `${gear.telescope.name} has no eyepiece in this setup, so magnification and field are unknown. Add an eyepiece in Equipment to see framing advice.`
+        : gear.eyepiece && !gear.telescope
+          ? `${gear.eyepiece.name} has no telescope in this setup, so there is no magnification to show. Add a telescope in Equipment to see framing advice.`
+          : "The active setup has no complete visual train, so there is no magnification or field to show. Add a telescope and eyepiece in Equipment."
+      : "Choose a telescope and eyepiece in Settings to see framing and magnification advice.";
+
     return {
       available: false,
-      telescopeName: telescope?.name ?? null,
-      eyepieceName: eyepiece?.name ?? null,
-      magnification: null,
-      trueFieldOfViewDegrees: null,
-      exitPupilMm: null,
+      telescopeName,
+      eyepieceName,
+      magnification,
+      trueFieldOfViewDegrees: trueFieldDegrees,
+      exitPupilMm,
       planetAngularSizeArcmin: planetArcmin,
       planetFractionOfField: null,
       recommendedMinMagnification: recommendedMin,
       recommendedMaxMagnification: recommendedMax,
-      summary:
-        "Choose a telescope and eyepiece in Settings to see framing and magnification advice.",
+      summary,
       notes: [],
     };
   }
 
-  const magnification = getMagnification(telescope, eyepiece);
-  const trueFieldDegrees = getTrueFieldOfViewDegrees(telescope, eyepiece);
-  const exitPupilMm = eyepiece.focalLengthMm / (telescope.focalLengthMm / telescope.apertureMm);
   const planetFraction = planetArcmin / (trueFieldDegrees * 60);
   const notes: string[] = [];
 
@@ -507,8 +540,8 @@ export function buildPlanetaryEquipmentAdvice(
 
   return {
     available: true,
-    telescopeName: telescope.name,
-    eyepieceName: eyepiece.name,
+    telescopeName,
+    eyepieceName,
     magnification,
     trueFieldOfViewDegrees: trueFieldDegrees,
     exitPupilMm,
@@ -516,7 +549,7 @@ export function buildPlanetaryEquipmentAdvice(
     planetFractionOfField: planetFraction,
     recommendedMinMagnification: recommendedMin,
     recommendedMaxMagnification: recommendedMax,
-    summary: `${telescope.name} with the ${eyepiece.name}: ${magnification.toFixed(0)}×, ${(trueFieldDegrees * 60).toFixed(1)}′ true field, ${exitPupilMm.toFixed(2)} mm exit pupil.`,
+    summary: `${telescopeName} with the ${eyepieceName}: ${magnification.toFixed(0)}×, ${(trueFieldDegrees * 60).toFixed(1)}′ true field, ${exitPupilMm.toFixed(2)} mm exit pupil.`,
     notes,
   };
 }

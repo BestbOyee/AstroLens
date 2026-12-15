@@ -208,7 +208,7 @@ export default function HorizonScanReview({
   ];
 
   return (
-    <section className="space-y-4 rounded-xl border p-3 sm:p-5">
+    <section className="space-y-4 rounded-xl border border-observatory-line p-3 sm:p-5">
       <div>
         <h3 className="text-lg font-semibold">Review horizon measurements</h3>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
@@ -322,7 +322,7 @@ export default function HorizonScanReview({
       </div>
 
       {visibleStates.length === 0 ? (
-        <p className="rounded-lg border p-4 text-sm text-gray-500">
+        <p className="rounded-lg border border-observatory-line p-4 text-sm text-gray-500">
           {filter === "attention"
             ? "Nothing needs attention. Every flagged direction has an accepted altitude."
             : filter === "ready"
@@ -457,13 +457,13 @@ export default function HorizonScanReview({
                         onClick={() =>
                           updateAltitude(frame.capturedAt, "0.0")
                         }
-                        className="mt-2 min-h-9 rounded-lg border px-2 py-1 text-xs font-medium"
+                        className="mt-2 min-h-9 rounded-lg border border-observatory-line px-2 py-1 text-xs font-medium"
                       >
                         Use 0°
                       </button>
                     </div>
                   ) : calibrated ? (
-                    <div className="rounded-lg border p-2">
+                    <div className="rounded-lg border border-observatory-line p-2">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="text-xs text-gray-500">
@@ -482,7 +482,7 @@ export default function HorizonScanReview({
                               calibrated.obstructionAltitudeDegrees.toFixed(1),
                             )
                           }
-                          className="min-h-9 shrink-0 rounded-lg border px-2 py-1 text-xs font-medium"
+                          className="min-h-9 shrink-0 rounded-lg border border-observatory-line px-2 py-1 text-xs font-medium"
                         >
                           Use this altitude
                         </button>
@@ -500,7 +500,7 @@ export default function HorizonScanReview({
                       )}
                     </div>
                   ) : !analysis ? (
-                    <p className="rounded-lg border p-2 text-xs text-gray-500">
+                    <p className="rounded-lg border border-observatory-line p-2 text-xs text-gray-500">
                       Analysis is unavailable for this frame. Enter a verified
                       altitude or leave this direction blank.
                     </p>
@@ -510,7 +510,7 @@ export default function HorizonScanReview({
                       direction blank.
                     </p>
                   ) : (
-                    <p className="rounded-lg border p-2 text-xs text-gray-500">
+                    <p className="rounded-lg border border-observatory-line p-2 text-xs text-gray-500">
                       No calibrated altitude is available. Calibrate the camera
                       from a clear horizon, or enter a measured altitude.
                     </p>
@@ -535,7 +535,7 @@ export default function HorizonScanReview({
                         )
                       }
                       placeholder="Leave blank to skip"
-                      className="min-h-11 w-full rounded-lg border bg-transparent px-3 py-2"
+                      className="min-h-11 w-full rounded-lg border border-observatory-line bg-transparent px-3 py-2"
                     />
                   </label>
 
@@ -673,7 +673,7 @@ export default function HorizonScanReview({
             <button
               type="button"
               onClick={onDiscard}
-              className="min-h-11 rounded-lg border px-4 py-2 text-sm font-medium"
+              className="min-h-11 rounded-lg border border-observatory-line px-4 py-2 text-sm font-medium"
             >
               Discard scan
             </button>

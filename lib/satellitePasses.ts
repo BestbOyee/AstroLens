@@ -248,6 +248,24 @@ export interface PredictPassesOptions {
 }
 
 /**
+ * Keep only passes that have not ended yet.
+ *
+ * A prediction window that starts at the beginning of the local day still
+ * contains passes that finished hours ago. Those must never be labelled as the
+ * next visible pass, so the page filters them out against the current clock.
+ */
+export function filterUpcomingPasses(
+  passes: readonly SatellitePass[],
+  now: Date,
+): SatellitePass[] {
+  const cutoff = now.getTime();
+
+  if (!Number.isFinite(cutoff)) return [...passes];
+
+  return passes.filter((pass) => pass.end.getTime() > cutoff);
+}
+
+/**
  * Predict passes over a window. Every candidate is sampled, then the peak is
  * refined with ten-second steps so the reported maximum elevation is not just
  * the best one-minute sample.

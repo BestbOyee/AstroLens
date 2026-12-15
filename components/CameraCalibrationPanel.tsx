@@ -307,7 +307,7 @@ export default function CameraCalibrationPanel({
 
   return (
     <details
-      className="rounded-xl border p-3 sm:p-4"
+      className="rounded-xl border border-observatory-line p-3 sm:p-4"
       onToggle={(event) => {
         if (!event.currentTarget.open && active) cancelCalibration();
       }}
@@ -361,7 +361,7 @@ export default function CameraCalibrationPanel({
               <button
                 type="button"
                 onClick={startCalibration}
-                className="min-h-11 rounded-lg border px-4 py-2 text-sm font-medium"
+                className="min-h-11 rounded-lg border border-observatory-line px-4 py-2 text-sm font-medium"
               >
                 Recalibrate
               </button>
@@ -373,7 +373,7 @@ export default function CameraCalibrationPanel({
                     "Calibration removed. Skyline detections stay image-relative until you calibrate again.",
                   );
                 }}
-                className="min-h-11 rounded-lg border px-4 py-2 text-sm font-medium"
+                className="min-h-11 rounded-lg border border-observatory-line px-4 py-2 text-sm font-medium"
               >
                 Remove calibration
               </button>
@@ -496,7 +496,7 @@ export default function CameraCalibrationPanel({
               <button
                 type="button"
                 onClick={cancelCalibration}
-                className="min-h-12 w-full rounded-xl border px-4 py-3 text-sm font-medium sm:w-auto"
+                className="min-h-12 w-full rounded-xl border border-observatory-line px-4 py-3 text-sm font-medium sm:w-auto"
               >
                 Cancel
               </button>
@@ -512,7 +512,7 @@ export default function CameraCalibrationPanel({
         )}
 
         <p
-          className="rounded-lg border p-2 text-sm text-gray-600 dark:text-gray-300"
+          className="rounded-lg border border-observatory-line p-2 text-sm text-gray-600 dark:text-gray-300"
           aria-live="polite"
         >
           {message}

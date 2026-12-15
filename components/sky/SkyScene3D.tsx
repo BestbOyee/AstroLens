@@ -4,7 +4,16 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
+import {
+  LabelCollisionFrame,
+  LabelCollisionProvider,
+  useLabelCollision,
+} from "@/components/sky/LabelCollision";
 import type { ConstellationLabel } from "@/lib/constellationLabels";
+import {
+  LABEL_PRIORITY,
+  PINNED_LABEL_PRIORITY,
+} from "@/lib/labelCollision";
 import type { EquatorialGridSegment } from "@/lib/equatorialGrid";
 import { buildSkyGrid } from "@/lib/skyGrid";
 import {
@@ -61,6 +70,8 @@ const TARGET_BLOCKED_COLOR = "#cf9b9b";
 const REFERENCE_FOV = 75;
 /** Half of a 44 px touch target, expressed in screen pixels. */
 const STAR_HIT_RADIUS_PX = 22;
+/** Hidden labels must not keep an invisible tap target. */
+const skipLabelRaycast = () => {};
 
 /** Keeps point symbols and labels a stable screen size as the FOV changes. */
 function fovScale(fov: number): number {
@@ -997,27 +1008,78 @@ function StarLabels({
     fovDegrees: fov,
     viewportHeight,
   });
+  const labelRegistry = useLabelCollision();
+  const spriteRefs = useRef(new Map<string, THREE.Sprite>());
 
-
-  return (
-    <>
-      {labeled.map((star) => {
+  const entries = useMemo(
+    () =>
+      labeled.map((star) => {
         const position = horizonToVector(
           Math.min(90, star.altitude + 2.5),
           star.azimuth,
           STAR_LABEL_RADIUS,
         );
         const label = getStarLabelTexture(star.name, highContrast);
+        const magnitudePriority = Number.isFinite(star.magnitude)
+          ? Math.max(0, 6.5 - star.magnitude)
+          : 0;
+
+        return {
+          id: `star:${star.name}`,
+          name: star.name,
+          position,
+          widthPx: LABEL_SCREEN_PX.star * label.aspect,
+          heightPx: LABEL_SCREEN_PX.star,
+          priority: LABEL_PRIORITY.star + magnitudePriority,
+          // The selected star keeps its name even when another label is
+          // closer to the screen centre.
+          pinned: star.name === selectedStarName,
+        };
+      }),
+    [labeled, highContrast, selectedStarName],
+  );
+
+  useEffect(
+    () =>
+      labelRegistry.register({
+        getLabels: () => entries,
+        apply: (visible) => {
+          for (const [id, sprite] of spriteRefs.current) {
+            const shown = visible.has(id);
+
+            sprite.visible = shown;
+            sprite.raycast = shown ? THREE.Sprite.prototype.raycast : skipLabelRaycast;
+          }
+        },
+      }),
+    [entries, labelRegistry],
+  );
+
+  return (
+    <>
+      {entries.map((entry) => {
+        const label = getStarLabelTexture(entry.name, highContrast);
 
         return (
           <sprite
-            key={star.name}
-            position={[position.x, position.y, position.z]}
+            key={entry.id}
+            ref={(sprite) => {
+              if (sprite) {
+                spriteRefs.current.set(entry.id, sprite);
+              } else {
+                spriteRefs.current.delete(entry.id);
+              }
+            }}
+            position={[
+              entry.position.x,
+              entry.position.y,
+              entry.position.z,
+            ]}
             scale={[labelHeight * label.aspect, labelHeight, 1]}
             renderOrder={1}
             onClick={(event: ThreeEvent<MouseEvent>) => {
               event.stopPropagation();
-              onSelectStar(star.name);
+              onSelectStar(entry.name);
             }}
           >
             <spriteMaterial
@@ -1071,26 +1133,76 @@ function ConstellationNameLabels({
     fovDegrees: fov,
     viewportHeight,
   });
+  const labelRegistry = useLabelCollision();
+  const spriteRefs = useRef(new Map<string, THREE.Sprite>());
+
+  const entries = useMemo(
+    () =>
+      labels
+        .filter((constellation) => constellation.altitude > 0)
+        .map((constellation) => {
+          const position = horizonToVector(
+            Math.min(90, constellation.altitude + 1.5),
+            constellation.azimuth,
+            SKY_DOME_RADIUS * 0.93,
+          );
+          const label = getConstellationLabelTexture(
+            constellation.name,
+            highContrast,
+          );
+
+          return {
+            id: `constellation:${constellation.name}`,
+            name: constellation.name,
+            position,
+            widthPx: LABEL_SCREEN_PX.constellation * label.aspect,
+            heightPx: LABEL_SCREEN_PX.constellation,
+            priority: LABEL_PRIORITY.constellation,
+            pinned: false,
+          };
+        }),
+    [labels, highContrast],
+  );
+
+  useEffect(
+    () =>
+      labelRegistry.register({
+        getLabels: () => entries,
+        apply: (visible) => {
+          for (const [id, sprite] of spriteRefs.current) {
+            const shown = visible.has(id);
+
+            sprite.visible = shown;
+            sprite.raycast = shown ? THREE.Sprite.prototype.raycast : skipLabelRaycast;
+          }
+        },
+      }),
+    [entries, labelRegistry],
+  );
 
   return (
     <>
-      {labels
-        .filter((constellation) => constellation.altitude > 0)
-        .map((constellation) => {
-        const position = horizonToVector(
-          Math.min(90, constellation.altitude + 1.5),
-          constellation.azimuth,
-          SKY_DOME_RADIUS * 0.93,
-        );
+      {entries.map((entry) => {
         const label = getConstellationLabelTexture(
-          constellation.name,
+          entry.name,
           highContrast,
         );
 
         return (
           <sprite
-            key={constellation.name}
-            position={[position.x, position.y, position.z]}
+            key={entry.id}
+            ref={(sprite) => {
+              if (sprite) {
+                spriteRefs.current.set(entry.id, sprite);
+              } else {
+                spriteRefs.current.delete(entry.id);
+              }
+            }}
+            position={[
+              entry.position.x,
+              entry.position.y,
+              entry.position.z,
+            ]}
             scale={[labelHeight * label.aspect, labelHeight, 1]}
             renderOrder={1}
           >
@@ -1389,17 +1501,20 @@ const TARGET_LABEL_FRAGMENT_SHADER = /* glsl */ `
 function TargetLabels({
   targets,
   fov,
+  selectedTargetId,
   onSelectTarget,
   highContrast,
 }: {
   targets: SkyTarget[];
   fov: number;
+  selectedTargetId?: string | null;
   onSelectTarget: (id: string) => void;
   highContrast: boolean;
 }) {
   const viewportWidth = useThree((state) => state.size.width);
   const viewportHeight = useThree((state) => state.size.height);
   const pointer = useThree((state) => state.pointer);
+  const labelRegistry = useLabelCollision();
 
   const atlas = useMemo(
     () => getTargetLabelAtlas(targets.map((target) => target.name)),
@@ -1423,6 +1538,8 @@ function TargetLabels({
     const colors = new Float32Array(count * 3);
     const opacities = new Float32Array(count);
     const widthsPx = new Float32Array(count);
+    const visibility = new Uint8Array(count);
+    const ids = targets.map((target) => `target:${target.id}`);
 
     targets.forEach((target, index) => {
       const cell = atlas.plan.cellByKey[target.name];
@@ -1507,10 +1624,11 @@ function TargetLabels({
       "aColor",
       new THREE.InstancedBufferAttribute(colors, 3),
     );
-    geometry.setAttribute(
-      "aOpacity",
-      new THREE.InstancedBufferAttribute(opacities, 1),
+    const opacityAttribute = new THREE.InstancedBufferAttribute(
+      opacities,
+      1,
     );
+    geometry.setAttribute("aOpacity", opacityAttribute);
     geometry.instanceCount = count;
     // The quads are placed in the vertex shader, so the placeholder geometry's
     // own bounds say nothing about where the labels are.
@@ -1519,10 +1637,64 @@ function TargetLabels({
       SKY_DOME_RADIUS,
     );
 
-    return { geometry, anchors, widthsPx };
+    return {
+      geometry,
+      anchors,
+      widthsPx,
+      baseOpacities: opacities,
+      opacityAttribute,
+      visibility,
+      ids,
+    };
   }, [targets, atlas, worldHeight, highContrast]);
 
   useEffect(() => () => layout?.geometry.dispose(), [layout]);
+
+  useEffect(() => {
+    if (!layout) return;
+
+    return labelRegistry.register({
+      getLabels: () =>
+        targets
+          .map((target, index) => ({
+            id: layout.ids[index],
+            position: {
+              x: layout.anchors[index * 3],
+              y: layout.anchors[index * 3 + 1],
+              z: layout.anchors[index * 3 + 2],
+            },
+            widthPx: layout.widthsPx[index],
+            heightPx: LABEL_SCREEN_PX.target,
+            priority:
+              target.id === selectedTargetId
+                ? PINNED_LABEL_PRIORITY
+                : LABEL_PRIORITY.target,
+            pinned: target.id === selectedTargetId,
+          }))
+          .filter((label) => label.widthPx > 0),
+      apply: (visible) => {
+        const attribute = layout.opacityAttribute;
+        const values = attribute.array as Float32Array;
+        let changed = false;
+
+        for (let index = 0; index < targets.length; index += 1) {
+          const shown =
+            layout.widthsPx[index] > 0 &&
+            visible.has(layout.ids[index]);
+          const desired = shown ? layout.baseOpacities[index] : 0;
+
+          if (values[index] !== desired) {
+            values[index] = desired;
+            changed = true;
+          }
+
+          layout.visibility[index] = shown ? 1 : 0;
+        }
+
+        if (changed) attribute.needsUpdate = true;
+      },
+    });
+  }, [layout, targets, selectedTargetId, labelRegistry]);
 
   /**
    * Labels are billboarded in the shader, so their hit area is a screen-space
@@ -1549,6 +1721,8 @@ function TargetLabels({
         const pointerY = (-pointer.y * 0.5 + 0.5) * viewportHeight;
 
         for (let index = 0; index < targets.length; index += 1) {
+          if (layout.visibility[index] === 0) continue;
+
           const x = layout.anchors[index * 3];
           const y = layout.anchors[index * 3 + 1];
           const z = layout.anchors[index * 3 + 2];
@@ -2126,6 +2300,7 @@ function TargetField({
         <TargetLabels
           targets={targets}
           fov={fov}
+          selectedTargetId={selectedTargetId}
           onSelectTarget={onSelectTarget}
           highContrast={highContrastLabels}
         />
@@ -2397,7 +2572,7 @@ export default function SkyScene3D({
   onSelectStar,
 }: SkyScene3DProps) {
   return (
-    <>
+    <LabelCollisionProvider>
       <CameraOrientation
         yaw={yaw}
         pitch={pitch}
@@ -2458,6 +2633,9 @@ export default function SkyScene3D({
       <HorizonTicks />
       {showCardinals && <CardinalLabels fov={fov} />}
       {showZenith && <ZenithReference fov={fov} />}
-    </>
+      {/* Runs after the camera and every label layer each frame, so the
+          accepted label set matches the view the observer sees. */}
+      <LabelCollisionFrame />
+    </LabelCollisionProvider>
   );
 }

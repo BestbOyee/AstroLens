@@ -10,6 +10,11 @@ export function generateStaticParams() {
   return astronomicalObjects.map(({ id }) => ({ id }));
 }
 
+// Every element on this page comes from the route's `id`, so there is no shared
+// shell to prefetch. Opt the segment out of instant-navigation validation
+// instead of wrapping the whole page in a Suspense fallback.
+export const instant = false;
+
 type ObjectPageProps = {
   params: Promise<{ id: string }>;
 };

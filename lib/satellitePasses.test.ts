@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   createSatRec,
+  filterUpcomingPasses,
   getSatelliteLook,
   parseTleEpoch,
   parseTleRecord,
   predictPasses,
   tleAgeDays,
+  type SatellitePass,
   type TleRecord,
 } from "@/lib/satellitePasses";
 import type { ObserverLocation } from "@/types/astronomy";
@@ -155,6 +157,37 @@ describe("predictPasses", () => {
         expect(pass.observerSunAltitude).toBeLessThanOrEqual(-6);
       }
     }
+  });
+
+  it("drops passes that ended before the current time", () => {
+    const base = new Date("2026-12-14T12:00:00Z").getTime();
+    const make = (id: string, offsetMinutes: number): SatellitePass => ({
+      id,
+      satelliteName: "ISS (ZARYA)",
+      noradId: 25544,
+      start: new Date(base + offsetMinutes * 60_000),
+      peak: new Date(base + (offsetMinutes + 1) * 60_000),
+      end: new Date(base + (offsetMinutes + 2) * 60_000),
+      maxElevation: 40,
+      startAzimuth: 10,
+      peakAzimuth: 20,
+      endAzimuth: 30,
+      durationSeconds: 240,
+      peakRangeKm: 400,
+      visible: true,
+      sunlit: true,
+      observerSunAltitude: -12,
+    });
+    const ended = make("ended", -120);
+    const inProgress = make("in-progress", -1);
+    const upcoming = make("upcoming", 90);
+
+    const kept = filterUpcomingPasses(
+      [ended, inProgress, upcoming],
+      new Date(base),
+    );
+
+    expect(kept.map((pass) => pass.id)).toEqual(["in-progress", "upcoming"]);
   });
 
   it("honours the minimum elevation option", () => {

@@ -1569,7 +1569,7 @@ export default function HorizonScanner({
   return (
     <section
       ref={rootRef}
-      className="space-y-4 rounded-xl border p-3 sm:space-y-5 sm:p-5"
+      className="space-y-4 rounded-xl border border-observatory-line p-3 sm:space-y-5 sm:p-5"
     >
       <div>
         <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-blue-500 sm:text-sm">
@@ -1666,7 +1666,7 @@ export default function HorizonScanner({
 
       <canvas ref={canvasRef} className="hidden" />
 
-      <details className="rounded-lg border px-3 py-2">
+      <details className="rounded-lg border border-observatory-line px-3 py-2">
         <summary className="cursor-pointer py-1 text-sm font-medium">
           Technical sensor readings
         </summary>
@@ -1920,7 +1920,7 @@ export default function HorizonScanner({
         </p>
       </div>
 
-      <section className="space-y-3 rounded-xl border p-3 sm:p-4">
+      <section className="space-y-3 rounded-xl border border-observatory-line p-3 sm:p-4">
         <div>
           <h3 className="font-semibold">Obstruction analysis</h3>
           <p className="mt-1 text-xs text-gray-500">
@@ -1977,7 +1977,7 @@ export default function HorizonScanner({
                 return (
                   <div
                     key={`${sector}-${frame.capturedAt}`}
-                    className="rounded-lg border p-3"
+                    className="rounded-lg border border-observatory-line p-3"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -2046,7 +2046,7 @@ export default function HorizonScanner({
                     </div>
 
                     {frame.quality && (
-                      <div className="mt-3 rounded-lg border p-2 sm:p-3">
+                      <div className="mt-3 rounded-lg border border-observatory-line p-2 sm:p-3">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-xs font-medium">
                             Capture quality
@@ -2135,7 +2135,7 @@ export default function HorizonScanner({
       </section>
 
       <p
-        className="rounded-lg border p-3 text-sm text-gray-600 dark:text-gray-300"
+        className="rounded-lg border border-observatory-line p-3 text-sm text-gray-600 dark:text-gray-300"
         aria-live="polite"
       >
         {message}
@@ -2180,7 +2180,7 @@ export default function HorizonScanner({
                 pendingCount > 0 ||
                 analyzedRequiredCount !== requiredCount
               }
-              className="min-h-12 w-full rounded-xl border px-4 py-3 text-sm font-medium hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-gray-800 sm:w-auto"
+              className="min-h-12 w-full rounded-xl border border-observatory-line px-4 py-3 text-sm font-medium hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-gray-800 sm:w-auto"
             >
               {pendingCount > 0
                 ? `Analyzing ${pendingCount}…`
@@ -2194,7 +2194,7 @@ export default function HorizonScanner({
         <button
           type="button"
           onClick={cancelScan}
-          className="min-h-12 w-full rounded-xl border px-4 py-3 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 sm:w-auto"
+          className="min-h-12 w-full rounded-xl border border-observatory-line px-4 py-3 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 sm:w-auto"
         >
           Cancel
         </button>
